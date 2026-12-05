@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "hlk-ld2450",
+  "name": "HLK-LD2450 24 GHz tracking radar",
+  "maker": "Hi-Link",
+  "kind": "sensor",
+  "tags": ["radar", "mmwave", "people tracking"],
+  "sources": [
+    { "label": "Hi-Link manual (15 x 44 mm)", "url": "https://www.elemon.com.ar/images/productos/hojas-de-datos/radar-modulos/hlk-ld2450.pdf" }
+  ],
+  "verified": false,
+  "src_default": "datasheet",
+  "notes": "Hi-Link lists 15 x 44 mm; some sellers say 15 x 40, so measure yours. The antenna side must face out through a thin plastic window (no metal, no screws in front).",
+  "pcb": { "w": 15.0, "l": 44.0, "t": 1.0, "r": 0.5, "color": "#1d2a1d" },
+  "holes": [],
+  "screen": null,
+  "parts": [
+    { "name": "Radar chip + parts", "shape": "box", "x": 1.5, "y": 6.0, "w": 12.0, "l": 32.0, "h": 2.0, "side": "bottom", "color": "#5b6270", "src": "estimate" }
+  ],
+  "ports": [
+    { "name": "UART (1.25 mm 4-pin)", "type": "jst-gh-4", "edge": "y-", "at": 7.5, "side": "bottom", "src": "estimate" }
+  ],
+  "headers": [],
+  "keepouts": [
+    { "name": "Radar antennas", "kind": "radar", "x": 0.5, "y": 6.0, "w": 14.0, "l": 37.0, "dir": "top", "reach": 25 }
+  ],
+  "clearance": { "top": 0.3, "bottom": 5.0 }
+}

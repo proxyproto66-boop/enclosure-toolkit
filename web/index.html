@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enclosure Toolkit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 8l9 5 9-5M12 13v8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Enclosure Toolkit</span><small id="brandNote">v0.7</small></div>
+    <div class="tools" role="toolbar" aria-label="Tools">
+      <button id="bUndo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>
+      <button id="bRedo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 000 11H13"/></svg></button>
+      <span class="sep"></span>
+      <button id="bSelect" class="on" title="Select and move (V)"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg><span>Move</span></button>
+      <button id="bMeasure" title="Measure (M)"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/></svg><span>Measure</span></button>
+      <span class="sep"></span>
+      <button id="bSection" title="Section view (C)"><svg viewBox="0 0 24 24"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 12h16" stroke-dasharray="2 2"/></svg><span>Section</span></button>
+      <button id="bXray" title="X-ray (X)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16" opacity=".5"/></svg><span>X-ray</span></button>
+      <button id="bKeep" class="on" title="Show keep-out zones (K)"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg><span>Keep-outs</span></button>
+      <span class="sep"></span>
+      <button id="bEnc" title="Enclosure (E)"><svg viewBox="0 0 24 24"><path d="M3 9l9-4 9 4v8l-9 4-9-4z"/><path d="M3 9l9 4 9-4M12 13v8"/></svg><span>Enclosure</span></button>
+      <button id="bPack" title="Auto-pack the boards (A)"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg><span>Auto-pack</span></button>
+      <button id="bParams" title="Parameters (P)"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Parameters</span></button>
+      <button id="bHelp" title="Shortcuts (?)" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17h0"/></svg></button>
+    </div>
+    <div class="panes">
+      <button id="bLibPane" class="mob" aria-label="Show library">Library</button>
+      <button id="bPropPane" class="mob" aria-label="Show properties">Details</button>
+    </div>
+  </header>
+
+  <aside class="side lib" id="lib" aria-label="Board library">
+    <div class="sideHead"><h2>Library</h2><span id="libCount" class="muted"></span></div>
+    <input id="libSearch" type="search" placeholder="Search boards and modules" aria-label="Search library">
+    <div id="libList" class="libList"></div>
+    <button class="ghost wide" id="bAddBoard" disabled title="Comes in step 3: the add-board agent">+ Add a board (step 3)</button>
+  </aside>
+
+  <main class="view" id="view">
+    <canvas id="cv" aria-label="3D workspace"></canvas>
+    <div id="labels" class="labels"></div>
+    <div class="views" role="group" aria-label="Views">
+      <button data-view="iso">Iso</button><button data-view="top">Top</button><button data-view="front">Front</button><button data-view="right">Right</button><button id="bFit" title="Fit all (Home)">Fit</button>
+    </div>
+    <div class="hint" id="hint"></div>
+    <div class="status" id="status"><span id="stTool">Move</span><span id="stPos"></span><span id="stSnap">Snap: grid 1 mm + edges · hold Alt to turn off</span></div>
+  </main>
+
+  <aside class="side props" id="props" aria-label="Details"></aside>
+
+  <footer class="timeline" aria-label="History timeline">
+    <div class="tlNav">
+      <button id="tlStart" title="Roll back to the start" aria-label="Roll back to the start"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6l-8 6 8 6z"/></svg></button>
+      <button id="tlBack" title="Roll back one step" aria-label="Roll back one step"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button id="tlFwd" title="Roll forward one step" aria-label="Roll forward one step"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button id="tlEnd" title="Roll to the end" aria-label="Roll to the end"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l8 6-8 6z"/></svg></button>
+    </div>
+    <div class="tlSteps" id="tlSteps"></div>
+  </footer>
+</div>
+
+<div class="modal" id="modal" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"><h2 id="dlgTitle"></h2><div id="dlgBody"></div><div class="dlgBtns" id="dlgBtns"></div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

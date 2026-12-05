@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "esp32-s3-devkitc-1",
+  "name": "ESP32-S3-DevKitC-1 (v1.1)",
+  "maker": "Espressif",
+  "kind": "controller",
+  "tags": ["esp32-s3", "dev board", "headers"],
+  "sources": [
+    { "label": "User guide v1.1", "url": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html" },
+    { "label": "PCB layout (62.74 x 25.40 mm)", "url": "https://dl.espressif.com/dl/PCB_ESP32-S3-DevKitC-1_V1_20210312CB.pdf" }
+  ],
+  "verified": false,
+  "src_default": "datasheet",
+  "notes": "PCB size from Espressif's layout drawing. No mounting holes: the enclosure holds it by the edges or by its pin headers. Part positions are estimates; clone boards differ.",
+  "pcb": { "w": 25.4, "l": 62.74, "t": 1.6, "r": 0.5, "color": "#16181c" },
+  "holes": [],
+  "screen": null,
+  "parts": [
+    { "name": "ESP32-S3-WROOM-1 module", "shape": "box", "x": 3.7, "y": 37.24, "w": 18.0, "l": 25.5, "h": 3.1, "side": "top", "color": "#b9bcc2", "src": "estimate" },
+    { "name": "BOOT button", "shape": "box", "x": 1.6, "y": 9.5, "w": 3.5, "l": 4.0, "h": 1.6, "side": "top", "color": "#e9e9e9", "src": "estimate" },
+    { "name": "RST button", "shape": "box", "x": 20.3, "y": 9.5, "w": 3.5, "l": 4.0, "h": 1.6, "side": "top", "color": "#e9e9e9", "src": "estimate" },
+    { "name": "RGB LED", "shape": "box", "x": 11.9, "y": 17.0, "w": 1.6, "l": 1.6, "h": 0.8, "side": "top", "color": "#ffffff", "src": "estimate" }
+  ],
+  "ports": [
+    { "name": "USB-C (UART)", "type": "usb-c", "edge": "y-", "at": 7.0, "side": "top", "src": "estimate" },
+    { "name": "USB-C (native USB)", "type": "usb-c", "edge": "y-", "at": 18.4, "side": "top", "src": "estimate" }
+  ],
+  "headers": [
+    { "name": "J1", "x": 1.27, "y": 3.3, "pins": 22, "pitch": 2.54, "axis": "y", "side": "bottom", "h": 8.5, "src": "estimate" },
+    { "name": "J3", "x": 24.13, "y": 3.3, "pins": 22, "pitch": 2.54, "axis": "y", "side": "bottom", "h": 8.5, "src": "estimate" }
+  ],
+  "keepouts": [
+    { "name": "Wi-Fi antenna", "kind": "antenna", "x": 3.7, "y": 56.5, "w": 18.0, "l": 6.24, "dir": "both", "reach": 15 }
+  ],
+  "clearance": { "top": 3.3, "bottom": 8.5 }
+}

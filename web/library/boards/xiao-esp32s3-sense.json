@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "xiao-esp32s3-sense",
+  "name": "XIAO ESP32S3 Sense",
+  "maker": "Seeed Studio",
+  "kind": "controller",
+  "tags": ["esp32-s3", "camera", "tiny"],
+  "sources": [
+    { "label": "Seeed wiki (21 x 17.8 mm, 15 mm tall with expansion board)", "url": "https://wiki.seeedstudio.com/xiao_esp32s3_getting_started" }
+  ],
+  "verified": false,
+  "src_default": "datasheet",
+  "notes": "Footprint and total height (15 mm) from Seeed. No mounting holes (castellated edges). Camera board layout is an estimate: newer kits ship an OV3660 or OV5640 camera.",
+  "pcb": { "w": 17.8, "l": 21.0, "t": 1.2, "r": 1.0, "color": "#1f4fa3" },
+  "holes": [],
+  "screen": null,
+  "parts": [
+    { "name": "RF shield", "shape": "box", "x": 2.4, "y": 6.0, "w": 13.0, "l": 12.5, "h": 2.4, "side": "top", "color": "#c3c6cc", "src": "estimate" },
+    { "name": "Sense expansion board", "shape": "box", "x": 0, "y": 0, "w": 17.8, "l": 21.0, "h": 8.0, "side": "bottom", "color": "#2c5db5", "src": "estimate" },
+    { "name": "Camera", "shape": "box", "x": 4.4, "y": 12.0, "w": 9.0, "l": 9.0, "h": 10.5, "side": "bottom", "color": "#202124", "src": "estimate" }
+  ],
+  "ports": [
+    { "name": "USB-C", "type": "usb-c", "edge": "y-", "at": 8.9, "side": "top", "src": "datasheet" },
+    { "name": "Antenna (U.FL)", "type": "ufl", "edge": "y+", "at": 14.5, "side": "top", "src": "estimate" }
+  ],
+  "headers": [],
+  "keepouts": [
+    { "name": "Camera view", "kind": "camera", "x": 4.4, "y": 12.0, "w": 9.0, "l": 9.0, "dir": "bottom", "reach": 20 }
+  ],
+  "clearance": { "top": 3.3, "bottom": 10.5 }
+}

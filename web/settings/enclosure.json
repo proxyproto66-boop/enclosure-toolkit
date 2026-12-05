@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "note": "Tuning numbers for the enclosure generator. Change values here to tune it; no code changes needed.",
+  "profiles": {
+    "fdm": {
+      "label": "FDM (filament)",
+      "clearance": 0.2
+    },
+    "resin": {
+      "label": "Resin (MSLA)",
+      "clearance": 0.1
+    },
+    "sls": {
+      "label": "Nylon SLS",
+      "clearance": 0.3
+    }
+  },
+  "printers": {
+    "sv08": {
+      "label": "Sovol SV08",
+      "bed": [
+        350,
+        350,
+        345
+      ],
+      "profile": "fdm"
+    },
+    "p1s": {
+      "label": "Bambu Lab P1S",
+      "bed": [
+        256,
+        256,
+        256
+      ],
+      "profile": "fdm"
+    },
+    "u1": {
+      "label": "Snapmaker U1",
+      "bed": [
+        270,
+        270,
+        270
+      ],
+      "profile": "fdm"
+    },
+    "lab-fdm": {
+      "label": "Fab Lab FDM (edit size)",
+      "bed": [
+        220,
+        220,
+        250
+      ],
+      "profile": "fdm"
+    },
+    "lab-resin": {
+      "label": "Fab Lab resin (edit size)",
+      "bed": [
+        218,
+        123,
+        220
+      ],
+      "profile": "resin"
+    },
+    "lab-sls": {
+      "label": "Fab Lab SLS (edit size)",
+      "bed": [
+        165,
+        165,
+        300
+      ],
+      "profile": "sls"
+    }
+  },
+  "screws": {
+    "M2": {
+      "clear": 2.4,
+      "pilot": 1.7,
+      "insert": 3.2,
+      "insertLen": 4.0,
+      "head": 3.8,
+      "headH": 2.0,
+      "nutAF": 4.0,
+      "nutT": 1.6
+    },
+    "M2.5": {
+      "clear": 2.9,
+      "pilot": 2.2,
+      "insert": 3.6,
+      "insertLen": 4.0,
+      "head": 4.5,
+      "headH": 2.5,
+      "nutAF": 5.0,
+      "nutT": 2.0
+    },
+    "M3": {
+      "clear": 3.4,
+      "pilot": 2.6,
+      "insert": 4.0,
+      "insertLen": 5.7,
+      "head": 5.5,
+      "headH": 3.0,
+      "nutAF": 5.5,
+      "nutT": 2.4
+    }
+  },
+  "boss": {
+    "wall": 1.8,
+    "minHeight": 1.0,
+    "pilotDepth": 8
+  },
+  "lid": {
+    "lip": 2.0,
+    "lipWall": 1.2,
+    "snapBump": 0.6,
+    "snapWidth": 6,
+    "counterbore": 0.4,
+    "captive": 1.0
+  },
+  "cradle": {
+    "arm": 4.0,
+    "wall": 1.2,
+    "above": 1.0
+  },
+  "ports": {
+    "maxDistance": 4.0
+  },
+  "screen": {
+    "margin": 0.8,
+    "nearTop": 3.0
+  },
+  "split": {
+    "overlap": 10,
+    "plate": 1.6,
+    "edge": 10
+  },
+  "overhang": {
+    "maxAngle": 45
+  },
+  "plastic": {
+    "light": "#dfe3e6",
+    "dark": "#bfc5ca"
+  },
+  "fitPlate": {
+    "note": "Fit-check plate for new boards",
+    "plate": 1.2,
+    "rim": 1.2,
+    "margin": 2,
+    "minLift": 1.5,
+    "above": 1.0,
+    "pad": 1.2,
+    "pinShrink": 0.3,
+    "pin": 2,
+    "ledge": 1.5
+  }
+}

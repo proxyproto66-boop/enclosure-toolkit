@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "boards": [
+    "es3c35p-3.5in-esp32s3-display",
+    "esp32-s3-devkitc-1",
+    "xiao-esp32s3-sense",
+    "hlk-ld2450",
+    "hlk-ld2412"
+  ]
+}

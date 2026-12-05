@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "es3c35p-3.5in-esp32s3-display",
+  "name": "3.5\" ESP32-S3 Display (ES3C35P)",
+  "maker": "LCDWiki / Hosyond",
+  "kind": "display",
+  "tags": ["DeskCYD", "touchscreen", "esp32-s3"],
+  "sources": [
+    { "label": "LCDWiki product page", "url": "https://www.lcdwiki.com/3.5inch_ESP32-S3_Display" },
+    { "label": "Outline drawing (PDF)", "url": "https://www.lcdwiki.com/res/ES3C35P/3.5inch_ESP32-S3_touch_Size.pdf" }
+  ],
+  "verified": false,
+  "src_default": "datasheet",
+  "notes": "Outline, layer heights and hole spacing (47.9 x 94.5) are from the drawing. Hole diameter, the USB-C position and the underside part layout are estimates: check with calipers.",
+  "pcb": { "w": 54.5, "l": 101.5, "t": 1.6, "r": 1.6, "color": "#1b1f24" },
+  "holes": [
+    { "x": 3.3, "y": 3.5, "d": 3.0, "src": "estimate" },
+    { "x": 51.2, "y": 3.5, "d": 3.0, "src": "estimate" },
+    { "x": 3.3, "y": 98.0, "d": 3.0, "src": "estimate" },
+    { "x": 51.2, "y": 98.0, "d": 3.0, "src": "estimate" }
+  ],
+  "screen": {
+    "outline": { "x": 0, "y": 9.25, "w": 54.5, "l": 83.0, "h": 4.2 },
+    "active": { "x": 2.77, "y": 14.03, "w": 48.96, "l": 73.44 }
+  },
+  "parts": [
+    { "name": "Underside parts (ESP32-S3, audio, connectors)", "shape": "box", "x": 2.5, "y": 8.0, "w": 49.5, "l": 85.5, "h": 4.7, "side": "bottom", "color": "#5b6270", "src": "estimate" }
+  ],
+  "ports": [
+    { "name": "USB-C", "type": "usb-c", "edge": "y-", "at": 27.25, "side": "bottom", "src": "estimate" }
+  ],
+  "headers": [],
+  "keepouts": [],
+  "clearance": { "top": 4.2, "bottom": 4.7 }
+}

@@ -1,0 +1,13 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "addin",
+  "id": "4b2d7f0e-6a1c-4b8e-9f3d-2c5e8a71e0b4",
+  "author": "Ryan",
+  "description": {
+    "": "Enclosure Toolkit: a board library, an enclosure generator and cable, control and style tools. Adds a TOOLKIT tab to the Design workspace."
+  },
+  "version": "0.7.0",
+  "runOnStartup": true,
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

@@ -1,0 +1,48 @@
+{
+  "note": "Enclosure themes. A theme is a list of decoration operations (see js/tools/decor.js for what each takes). Copy one, change the numbers, give it a new key, and it shows up in the Style tab. Depths are in mm and get scaled by the intensity slider; everything keeps clear of openings, windows and radar/antenna zones.",
+  "themes": {
+    "scifi": {
+      "label": "Sci-fi", "blurb": "Chamfered hull, panel seams on the lid, a band of trim lines and bolt heads.",
+      "ops": [
+        { "op": "shape", "corner": "chamfer", "radius": 5, "topChamfer": 1.2 },
+        { "op": "panels", "faces": "top", "count": 4, "line": 0.8, "depth": 0.6 },
+        { "op": "grooves", "faces": "walls", "heights": [0.28, 0.72], "w": 0.8, "depth": 0.6 },
+        { "op": "bolts", "faces": "top", "size": 4, "inset": 7, "proud": 0.8 },
+        { "op": "greebles", "faces": "sides", "count": 3, "size": 3, "depth": 0.5, "proud": 0.6 }
+      ]
+    },
+    "cyberpunk": {
+      "label": "Cyberpunk", "blurb": "Hard angles, hazard stripes, a split trim line and scattered tech details.",
+      "ops": [
+        { "op": "shape", "corner": "chamfer", "radius": 7, "topChamfer": 2.0 },
+        { "op": "stripes", "faces": "front", "band": 0.45, "length": 0.3, "pitch": 4, "w": 1.6, "depth": 0.6 },
+        { "op": "grooves", "faces": "walls", "heights": [0.5], "w": 1.0, "depth": 0.7 },
+        { "op": "panels", "faces": "top", "count": 3, "line": 1.0, "depth": 0.6 },
+        { "op": "greebles", "faces": "walls", "count": 5, "size": 3, "depth": 0.6, "proud": 0.6 },
+        { "op": "stripes", "faces": "top", "pitch": 3.5, "w": 1.4, "length": 0.25, "depth": 0.5 }
+      ]
+    },
+    "rugged": {
+      "label": "Rugged", "blurb": "Corner bumpers, grip ribs down the sides and chunky exposed bolts.",
+      "ops": [
+        { "op": "shape", "corner": "round", "radius": 5, "topChamfer": 1.0 },
+        { "op": "bumpers", "size": 10, "proud": 1.5 },
+        { "op": "ribs", "faces": "sides", "pitch": 4, "w": 1.6, "depth": 0.8 },
+        { "op": "bolts", "faces": "top", "size": 5, "inset": 8, "proud": 1.0 }
+      ]
+    },
+    "minimal": {
+      "label": "Minimal", "blurb": "Soft corners, a gently eased top edge and a single shadow line at the joint.",
+      "ops": [
+        { "op": "shape", "corner": "round", "radius": 6, "topChamfer": 0.6 },
+        { "op": "reveal", "w": 0.8, "depth": 0.5 }
+      ]
+    }
+  },
+  "finishes": {
+    "ribs": { "pitch": 3.5, "w": 1.4, "depth": 0.7 },
+    "knurl": { "size": 2.4, "gap": 0.7, "depth": 0.6 },
+    "hex": { "size": 4, "gap": 1.0, "depth": 0.6 },
+    "voronoi": { "cell": 8, "line": 1.0, "depth": 0.6 }
+  }
+}

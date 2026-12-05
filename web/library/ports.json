@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "ports": {
+    "usb-c": {
+      "label": "USB-C",
+      "w": 8.94, "h": 3.26, "depth": 7.35, "overhang": 0.5, "r": 1.6,
+      "plug": { "w": 12.5, "h": 7.0, "l": 25, "note": "typical cable overmold; chunky cables can be 15 x 8" }
+    },
+    "micro-usb": {
+      "label": "Micro-USB",
+      "w": 7.5, "h": 2.5, "depth": 5.0, "overhang": 0.3, "r": 0.5,
+      "plug": { "w": 11, "h": 7, "l": 22 }
+    },
+    "jst-gh-4": {
+      "inside": true,
+      "label": "JST 1.25 mm 4-pin",
+      "w": 7.0, "h": 4.25, "depth": 5.4, "overhang": 0, "r": 0,
+      "plug": { "w": 7.6, "h": 4.6, "l": 10 }
+    },
+    "jst-gh-2": {
+      "inside": true,
+      "label": "JST 1.25 mm 2-pin",
+      "w": 4.5, "h": 4.25, "depth": 5.4, "overhang": 0, "r": 0,
+      "plug": { "w": 5.0, "h": 4.6, "l": 10 }
+    },
+    "tf-slot": {
+      "label": "microSD slot",
+      "w": 12.0, "h": 1.6, "depth": 13.0, "overhang": 0, "r": 0,
+      "plug": { "w": 13, "h": 2.5, "l": 15, "note": "room to push the card in" }
+    },
+    "ufl": {
+      "inside": true,
+      "label": "U.FL antenna",
+      "w": 3.0, "h": 1.25, "depth": 3.0, "overhang": 0, "r": 0,
+      "plug": { "w": 3.5, "h": 2.5, "l": 8 }
+    }
+  }
+}

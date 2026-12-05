@@ -1,0 +1,37 @@
+{
+  "note": "Sizes for the controls, sound, air and light tools. Add an entry and it shows up in the tool's list; no code changes. Most of these vary between sellers (src estimate): measure yours.",
+  "switches": {
+    "toggle-m6":   { "label": "Mini toggle switch (M6 bushing)", "shape": "circle", "d": 6.2, "key": { "w": 1.2, "h": 1.0, "at": 4.2 }, "behind": 16, "src": "estimate" },
+    "rocker-kcd1": { "label": "Rocker switch KCD1 (snap-in)", "shape": "rect", "w": 19.2, "h": 12.9, "r": 0.5, "behind": 18, "maxWall": 2.5, "src": "estimate", "note": "Snap-in clips grip walls up to about 2.5 mm." },
+    "push-12":     { "label": "Panel push button, 12 mm", "shape": "circle", "d": 12.2, "behind": 20, "src": "estimate" },
+    "push-16":     { "label": "Panel push button, 16 mm", "shape": "circle", "d": 16.2, "behind": 25, "src": "estimate" },
+    "push-7":      { "label": "Mini push button, 7 mm (PBS-110)", "shape": "circle", "d": 7.2, "behind": 15, "src": "estimate" },
+    "slide-ss12":  { "label": "Slide switch SS12D00 (slot)", "shape": "rect", "w": 5.5, "h": 2.6, "r": 0.3, "behind": 8, "src": "estimate", "note": "Slot for the lever; the switch body sits on a board behind it." }
+  },
+  "encoders": {
+    "ec11": { "label": "EC11 rotary encoder", "d": 7.2, "key": { "w": 2.4, "h": 1.0, "at": 7.8, "deep": true }, "shaft": { "d": 6.0, "flat": 4.5, "len": 12 }, "behind": 12, "src": "estimate", "note": "The key is a small tab on the body; the slot stops it turning. Remove it if your encoder has none." },
+    "pot-rv09": { "label": "Panel potentiometer (M7, 6 mm shaft)", "d": 7.4, "shaft": { "d": 6.0, "flat": 4.5, "len": 15 }, "behind": 15, "src": "estimate" }
+  },
+  "knob": { "d": 20, "h": 14, "ridges": 24, "ridge": 0.6, "top": 1.6, "fit": 0.15, "pointer": true },
+  "button": { "hole": 6.0, "flange": 1.2, "flangeW": 1.5, "travel": 0.6, "proud": 1.2, "sleeve": 1.2, "flexGap": 0.8, "flexW": 8, "flexL": 12, "nub": 2.0 },
+  "speakers": {
+    "round-28": { "label": "Round speaker 28 mm", "shape": "circle", "d": 28, "h": 5, "src": "estimate" },
+    "round-40": { "label": "Round speaker 40 mm", "shape": "circle", "d": 40, "h": 6, "src": "estimate" },
+    "box-2030": { "label": "Box speaker 20 × 30 mm", "shape": "rect", "w": 20, "l": 30, "h": 5, "src": "estimate" }
+  },
+  "grille": { "hole": 1.6, "pitch": 3.0, "slot": 1.4, "minWebs": 1.0 },
+  "mic": { "hole": 1.2, "tube": 4.0, "gasket": 1.0 },
+  "fans": {
+    "25": { "label": "25 mm fan", "size": 25, "holes": 20, "screw": "M2", "depth": 7 },
+    "30": { "label": "30 mm fan", "size": 30, "holes": 24, "screw": "M3", "depth": 10 },
+    "40": { "label": "40 mm fan", "size": 40, "holes": 32, "screw": "M3", "depth": 10 }
+  },
+  "leds": {
+    "window": { "label": "Thin window (print the case in white or a light colour)", "skin": 0.6, "d": 4 },
+    "pipe":   { "label": "Light pipe (separate part, print in clear or natural)", "d": 3.0, "flange": 1.0 },
+    "led5":   { "label": "5 mm LED, through the case", "hole": 5.1, "rim": 5.9 },
+    "led3":   { "label": "3 mm LED, through the case", "hole": 3.1, "rim": 3.9 }
+  },
+  "sensor": { "windowSkin": 0.8, "chamberWall": 1.2, "chamberGap": 2.0, "ventSlot": 1.4, "ventPitch": 3.0, "wireNotch": 3.0 },
+  "icon": { "depth": 0.4, "line": 0.6, "size": 5, "gap": 1.5 }
+}

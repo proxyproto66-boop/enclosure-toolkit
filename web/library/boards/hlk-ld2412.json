@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "hlk-ld2412",
+  "name": "HLK-LD2412 24 GHz presence radar",
+  "maker": "Hi-Link",
+  "kind": "sensor",
+  "tags": ["radar", "mmwave", "presence"],
+  "sources": [
+    { "label": "Manual (28 x 11 x 2 mm board)", "url": "https://manuals.plus/ae/1005007273671377" }
+  ],
+  "verified": false,
+  "src_default": "datasheet",
+  "notes": "Board is 28 x 11 mm. The pin row position and length are estimates. Antenna side faces out through a thin plastic window.",
+  "pcb": { "w": 11.0, "l": 28.0, "t": 1.0, "r": 0.5, "color": "#1d2a1d" },
+  "holes": [],
+  "screen": null,
+  "parts": [
+    { "name": "Radar chip + parts", "shape": "box", "x": 1.0, "y": 4.0, "w": 9.0, "l": 14.0, "h": 1.0, "side": "bottom", "color": "#5b6270", "src": "estimate" }
+  ],
+  "ports": [],
+  "headers": [
+    { "name": "Pins (OUT, RX, TX, GND, 3V3, 5V)", "x": 1.0, "y": 1.2, "pins": 7, "pitch": 1.5, "axis": "x", "side": "bottom", "h": 8.5, "src": "estimate" }
+  ],
+  "keepouts": [
+    { "name": "Radar antennas", "kind": "radar", "x": 0.5, "y": 8.0, "w": 10.0, "l": 19.5, "dir": "top", "reach": 25 }
+  ],
+  "clearance": { "top": 0.3, "bottom": 8.5 }
+}
