@@ -27,6 +27,7 @@ class State:
     port = 0
     run_on_main = None      # set by the add-in: run_on_main(fn, timeout) -> result
     server = None
+    window = None           # set by the add-in: window("max"|"restore")
 
 
 def _json(h, code, obj):
@@ -130,6 +131,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not State.run_on_main:
                     return _json(self, 500, {'error': 'Fusion link not ready'})
                 return _json(self, 200, State.run_on_main(lambda: kernel.build_into_design(body), 900))
+            if route == 'window' and method == 'POST':
+                if not State.run_on_main or not getattr(State, 'window', None):
+                    return _json(self, 500, {'error': 'Fusion link not ready'})
+                mode = body.get('mode', 'max')
+                return _json(self, 200, State.run_on_main(lambda: State.window(mode), 20))
             if route == 'reload' and method == 'POST':
                 return _json(self, 200, updater.update())
             return _json(self, 404, {'error': 'unknown request ' + route})

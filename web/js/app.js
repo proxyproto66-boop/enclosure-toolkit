@@ -14,7 +14,7 @@ import { createEnclosureUI } from './ui/enclosureUI.js';
 import { pack } from './tools/pack.js';
 import { createAddBoardUI } from './ui/addBoardUI.js';
 import { prepare } from './core/library.js';
-import { fusion, store } from './bridge.js';
+import { fusion, store, setWindow } from './bridge.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('cv'), view = $('view');
@@ -179,6 +179,10 @@ function bindTools() {
   $('bPack').onclick = autoPack;
   $('bHelp').onclick = openHelp;
   $('bHome').onclick = homeView;
+  $('bFull').onclick = toggleFull;
+  $('nPanels').onclick = togglePanels;
+  document.addEventListener('fullscreenchange', () => setFullIcon(!!document.fullscreenElement));
+  bindPropsDrag();
   $('nFit').onclick = fitView;
   $('nOrbit').onclick = () => setNav(ui.nav === 'orbit' ? null : 'orbit');
   $('nPan').onclick = () => setNav(ui.nav === 'pan' ? null : 'pan');
@@ -603,6 +607,44 @@ function gridMenu() {
     el('label', { class: 'mi' }, el('span', {}, 'Angle step (°)'), a),
     el('div', { class: 'mh', style: 'text-transform:none;letter-spacing:0' }, 'Hold Alt while dragging to move freely.')];
 }
+// Full screen: in Fusion the add-in grows the palette to fill the screen; in a browser, real full screen.
+let full = false;
+function setFullIcon(on) { full = on; $('bFull').title = on ? 'Exit full screen' : 'Full screen'; $('bFull').classList.toggle('on', on);
+  $('bFull').firstElementChild.innerHTML = on ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>' : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'; }
+async function toggleFull() {
+  if (fusion) {
+    try { const r = await setWindow(full ? 'restore' : 'max'); setFullIcon(!!r.max); }
+    catch (e) { toast('Full screen needs the updated add-in: stop it and run it again (Utilities → Add-ins). You can also drag the window\'s edges to resize it.'); }
+    return;
+  }
+  try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
+  catch (e) { toast('This view can\'t go full screen. Open the demo in its own tab to use it.'); }
+}
+// Hide or show the floating panels to see the whole model.
+function togglePanels() { ui.panelsOff = !ui.panelsOff; view.classList.toggle('noPanels', ui.panelsOff); $('nPanels').classList.toggle('on', ui.panelsOff); $('nPanels').title = ui.panelsOff ? 'Show the panels (Tab)' : 'Hide the panels (Tab)'; }
+// The right-hand dialog can be dragged by its title bar and folded to just the title; double-click the title bar to put it back.
+function bindPropsDrag() {
+  const box = $('props');
+  try { const p = JSON.parse(localStorage.getItem('et-props') || 'null'); if (p) ui.propsPos = p; } catch (e) { /* default spot */ }
+  placeProps();
+  new ResizeObserver(placeProps).observe(view);
+  box.addEventListener('pointerdown', e => {
+    const head = e.target.closest('.dlgHead'); if (!head || e.target.closest('button')) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect(), vr = view.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    const move = ev => { ui.propsPos = { x: ev.clientX - vr.left - dx, y: ev.clientY - vr.top - dy }; placeProps(); };
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); try { localStorage.setItem('et-props', JSON.stringify(ui.propsPos)); } catch (er) { /* not kept */ } };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  });
+  box.addEventListener('dblclick', e => { if (!e.target.closest('.dlgHead') || e.target.closest('button')) return; ui.propsPos = null; try { localStorage.removeItem('et-props'); } catch (er) { /* fine */ } placeProps(); });
+}
+function placeProps() {
+  const box = $('props'), p = ui.propsPos;
+  if (!p || innerWidth <= 900) { box.style.cssText = ''; return; }
+  const W = view.clientWidth, H = view.clientHeight, w = box.offsetWidth || 318;
+  const x = Math.max(0, Math.min(W - w, p.x)), y = Math.max(0, Math.min(H - 60, p.y));
+  Object.assign(box.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', maxHeight: (H - y - 30) + 'px', height: 'auto' });
+}
 function setBg(k) { ui.bg = k; view.dataset.bg = k; try { localStorage.setItem('et-bg', k); } catch (e) { /* not kept */ } ui.dirty = true; }
 function updateSnapText() { $('stSnap').textContent = `Snap ${fmt(grid(), 2)} mm · ${fmt(ui.angleStep, 1)}° · hold Alt to move freely`; }
 function openCtx(p) {
@@ -742,6 +784,7 @@ function bindKeys() {
         nudge(dv); break;
       }
       case 'F6': e.preventDefault(); fitView(); break;
+      case 'Tab': e.preventDefault(); togglePanels(); break;
       case 'Home': homeView(); break;
       case '1': homeView(); break;
       case '2': stdView('top'); break;
@@ -817,8 +860,11 @@ function renderProps() {
   if (ui.tool === 'measure') { body.unshift(measurePanel()); title = 'MEASURE'; ic = 'edit'; close = () => setTool('select'); }
   if (!body.length) return;
   box.append(el('div', { class: 'dlgP' },
-    el('div', { class: 'dlgHead' }, icon(ic), el('span', {}, title), el('button', { class: 'x', title: 'Close', 'aria-label': 'Close', onclick: close }, icon('x'))),
-    el('div', { class: 'dlgScroll' }, ...body)));
+    el('div', { class: 'dlgHead', title: 'Drag to move · double-click to put back' }, icon(ic), el('span', {}, title),
+      el('button', { class: 'x fold', title: ui.propsMin ? 'Expand' : 'Fold up', 'aria-label': ui.propsMin ? 'Expand' : 'Fold up', onclick: () => { ui.propsMin = !ui.propsMin; renderProps(); } }, icon('chev')),
+      el('button', { class: 'x', title: 'Close', 'aria-label': 'Close', onclick: close }, icon('x'))),
+    ui.propsMin ? null : el('div', { class: 'dlgScroll' }, ...body)));
+  box.classList.toggle('min', !!ui.propsMin);
 }
 function sec(title, ...kids) { return el('div', { class: 'sec' }, title ? el('h2', {}, title) : null, ...kids); }
 function scenePanel() {

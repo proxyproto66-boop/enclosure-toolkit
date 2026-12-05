@@ -312,3 +312,10 @@ kbd{background:#3a3d42;border-color:#55595f}
 .view[data-bg=light] .empty{color:#555}.view[data-bg=light] .empty b{color:#222}
 .view[data-bg=light] .homeB{color:#4a4e54}.view[data-bg=light] .homeB:hover{background:rgba(0,0,0,.08)}
 .view[data-bg=fusion]{background:#2e3440}
+.dlgHead{cursor:move;user-select:none}
+.dlgHead .x{margin-left:0}.dlgHead .fold{margin-left:auto}
+.props:not(.min) .dlgHead .fold svg{transform:rotate(180deg)}
+.props.min>.dlgP{border-radius:4px}
+.props{height:auto}
+.view.noPanels .leftCol,.view.noPanels .props{display:none}
+.qa .qb.on{color:var(--acc2)}

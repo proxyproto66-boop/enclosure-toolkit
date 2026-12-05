@@ -84,6 +84,61 @@ def show_palette(goto=''):
     return pal
 
 
+# Full screen for the palette: fill the work area of the screen Fusion is on (Windows), or a
+# large window elsewhere. "restore" puts it back where it was.
+_saved_win = {}
+
+
+def _work_area():
+    """Returns (left, top, width, height) in the palette's units, or None."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+
+        class MI(ctypes.Structure):
+            _fields_ = [('cbSize', wintypes.DWORD), ('rcMonitor', wintypes.RECT), ('rcWork', wintypes.RECT), ('dwFlags', wintypes.DWORD)]
+        hwnd = u.GetForegroundWindow()
+        mon = u.MonitorFromWindow(hwnd, 2)   # nearest monitor
+        mi = MI(); mi.cbSize = ctypes.sizeof(MI)
+        if not u.GetMonitorInfoW(mon, ctypes.byref(mi)):
+            return None
+        try:
+            scale = (u.GetDpiForWindow(hwnd) or 96) / 96.0
+        except Exception:
+            scale = 1.0
+        r = mi.rcWork
+        return (int(r.left / scale), int(r.top / scale), int((r.right - r.left) / scale), int((r.bottom - r.top) / scale))
+    except Exception:
+        return None
+
+
+def _window(mode):
+    pal = _ui.palettes.itemById(PALETTE_ID)
+    if not pal:
+        return {'ok': False}
+    if mode == 'max':
+        if not _saved_win:
+            try:
+                _saved_win.update(left=pal.left, top=pal.top, width=pal.width, height=pal.height)
+            except Exception:
+                _saved_win.update(left=100, top=100, width=1200, height=800)
+        pal.dockingState = adsk.core.PaletteDockingStates.PaletteDockStateFloating
+        area = _work_area()
+        if not area:
+            vp = _app.activeViewport
+            area = (40, 40, max(1200, vp.width), max(800, vp.height))
+        left, top, width, height = area
+        pal.setSize(width, height)
+        pal.setPosition(left, top)
+        return {'ok': True, 'max': True}
+    s = _saved_win or {'left': 100, 'top': 100, 'width': 1200, 'height': 800}
+    pal.setSize(s['width'], s['height'])
+    pal.setPosition(s['left'], s['top'])
+    _saved_win.clear()
+    return {'ok': True, 'max': False}
+
+
 # ---------------------------------------------------------------- commands
 def _open_toolkit():
     show_palette()
@@ -201,6 +256,7 @@ def run(context):
         _event.add(h)
         _handlers.append(h)
         server.State.run_on_main = run_on_main
+        server.State.window = _window
         server.start()
         _build_ui()
     except Exception:

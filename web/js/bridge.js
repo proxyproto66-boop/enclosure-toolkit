@@ -54,4 +54,5 @@ export const aiSettings = () => api('settings');
 export const saveAiSettings = s => api('settings', s);
 export const buildInFusion = payload => api('build', payload);
 export const reloadToolkit = () => api('reload', {});
+export const setWindow = mode => api('window', { mode });
 export const version = () => api('version');
