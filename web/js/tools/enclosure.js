@@ -82,7 +82,7 @@ export function plan(insts, args, params, lib, T) {
   for (const it of list) for (let k = 0; k < 3; k++) { cmin[k] = Math.min(cmin[k], it.box.min[k]); cmax[k] = Math.max(cmax[k], it.box.max[k]); }
   for (const it of list) {
     const up = M.xdir(it.M, [0, 0, 1]);
-    if (Math.abs(up[2]) < 0.99) warn.push(`${it.name} is tilted; the generator works with boards lying flat (turns of 90° are fine).`);
+    if (Math.abs(up[2]) < 0.99) warn.push(`${it.name} is tilted, so it gets no standoffs and the case is sized around its tilted outline. Check that it is held in place.`);
   }
   const postOD = lidS.pilot + 2 * bw;
   const xPad = A.lidFix === 'screws' ? postOD : 0;
@@ -100,6 +100,7 @@ export function plan(insts, args, params, lib, T) {
   const stdLen = l => [3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 25, 30].find(s => s >= l - 0.3) || Math.ceil(l);
   for (const it of list) {
     const b = it.board, t = b.pcb.t, mz = it.pos[2], h = mz - floorTop;
+    if (Math.abs(M.xdir(it.M, [0, 0, 1])[2]) < 0.99) continue;   // tilted: no standoffs (warned above)
     if (b.holes.length) {
       for (const hole of b.holes) {
         const size = A.boardScrew !== 'auto' ? A.boardScrew : hole.d >= S.M3.clear - 0.05 ? 'M3' : hole.d >= S['M2.5'].clear - 0.1 ? 'M2.5' : 'M2';
@@ -167,6 +168,7 @@ export function plan(insts, args, params, lib, T) {
     if (!loc) continue;
     const c = M.xform(it.M, loc[0]), n = M.xdir(it.M, loc[1]), k = axisOf(n), sg = Math.sign(n[k]);
     if (k === 2) continue;
+    if (Math.abs(n[k]) < 0.995) { warn.push(`${p.name} on ${it.name} doesn't face a wall square-on (the board is tilted or turned at an angle), so no opening was made.`); continue; }
     const dist = sg > 0 ? inner.max[k] - c[k] : c[k] - inner.min[k];
     const big = A.plugRoom && s.plug, cw = (big ? s.plug.w : s.w) + 2 * fit, ch = (big ? s.plug.h : s.h) + 2 * fit;
     if (dist > T.ports.maxDistance + room + fit + xPad * (k === 0 ? 1 : 0)) { warn.push(`${p.name} on ${it.name} is ${fmt(dist, 1)} mm from the wall, so no opening was made. Move the board to the edge or use an extension cable.`); continue; }

@@ -1,1 +1,1 @@
-{ "version": "0.7.0", "date": "2026-12-04", "notes": "First Fusion add-in build: palette, Build in Fusion, Gemini, Reload toolkit, batch STL export." }
+{ "version": "0.8.0", "date": "2026-12-05", "notes": "Fusion-style workspace: dark theme, Fusion mouse controls, ViewCube, navigation bar, window selection, move handle with free rotation and tilt, browser tree, right-click menu." }

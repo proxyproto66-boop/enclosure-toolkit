@@ -2,11 +2,13 @@
 // section view, X-ray, measure, parameters and a Fusion-style history timeline.
 import * as M from './core/mat.js';
 import { loadLibrary } from './core/library.js';
-import { Doc, OPS, FIELDS, place } from './core/doc.js';
+import { Doc, OPS, FIELDS, place, rotM, eulerZYX } from './core/doc.js';
 import { evalExpr, tryExpr, fmt } from './core/expr.js';
 import { boardMesh, keepoutMesh } from './core/geom.js';
 import { Renderer } from './view/renderer.js';
 import { Camera } from './view/camera.js';
+import { ViewCube } from './view/viewcube.js';
+import { Gizmo, beginDrag, updateDrag, axisRot } from './view/gizmo.js';
 import { el, field } from './ui/forms.js';
 import { createEnclosureUI } from './ui/enclosureUI.js';
 import { pack } from './tools/pack.js';
@@ -16,18 +18,21 @@ import { fusion, store } from './bridge.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('cv'), view = $('view');
-const ACC = [0.91, 0.145, 0.1];
+const ACC = [0.91, 0.145, 0.1], SEL = [0.17, 0.62, 0.96];
 const ICONS = {
   plus: 'M12 5v14M5 12h14', move: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3', rot: 'M20 12a8 8 0 11-3-6.2M20 4v5h-5',
   text: 'M5 6h14M12 6v13', trash: 'M5 7h14M10 11v6M14 11v6M7 7l1 13h8l1-13M9 7V4h6v3', link: 'M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1',
   unlink: 'M9 15l6-6M4 4l16 16', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', x: 'M6 6l12 12M18 6L6 18', flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
-  case: 'M3 9l9-4 9 4v8l-9 4-9-4zM3 9l9 4 9-4M12 13v8', grid: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z', swap: 'M4 8h14l-3-3M20 16H6l3 3',
+  case: 'M3 9l9-4 9 4v8l-9 4-9-4zM3 9l9 4 9-4M12 13v8', board: 'M3 6h18v12H3zM7 9h4v4H7zM14 9h3M14 12h3', folder: 'M3 7h6l2 2h10v10H3z',
+  body: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', eyeOff: 'M3 3l18 18M10.6 6.1A9.8 9.8 0 0112 6c6 0 10 6 10 6a17 17 0 01-3.2 3.8M6.5 7.6C3.8 9.4 2 12 2 12s4 7 10 7c1.8 0 3.4-.5 4.8-1.2M10 10a3 3 0 004 4', chev: 'M8 10l4 4 4-4',
+  tilt: 'M4 18h16M6 18L18 7', rot90: 'M20 12a8 8 0 11-3-6.2M20 4v5h-5', grid: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z', swap: 'M4 8h14l-3-3M20 16H6l3 3',
 };
 const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = `<path d="${ICONS[n] || ''}"/>`; return s; };
 
-let lib, doc, ren, enc, tune, adder, cam = new Camera();
+let lib, doc, ren, enc, tune, adder, cube, gizmo, cam = new Camera();
 const ui = { sel: [], hover: null, tool: 'select', xray: false, keep: true, section: { on: false, axis: 'z', off: 0, flip: false },
-  encPanel: false, measures: [], mFirst: null, mHover: null, drag: null, guides: [], step: -1, dirty: true };
+  encPanel: false, measures: [], mFirst: null, mHover: null, drag: null, guides: [], step: -1, dirty: true,
+  hidden: new Set(), display: 'edges', bg: 'fusion', gridOn: true, angleStep: 15, nav: null, gz: { hover: null, drag: null }, fold: new Set(), sceneShut: false, edit: null };
 
 // ---------------- start ----------------
 (async function start() {
@@ -46,8 +51,10 @@ const ui = { sel: [], hover: null, tool: 'select', xray: false, keep: true, sect
   enc = createEnclosureUI({ doc, lib, tune, ren, el, field, redraw: () => ui.dirty = true, refreshPanel: () => renderProps(), toast, hint });
   doc.on(() => { pruneSel(); refreshAll(); enc.update(); });
   adder = createAddBoardUI({ lib, tune, el, toast, onSaved: boardSaved });
-  $('bAddBoard').disabled = false; $('bAddBoard').textContent = '+ Add a board or module'; $('bAddBoard').title = 'Describe a board and let the AI fill in its numbers';
   $('bAddBoard').onclick = () => { closePanes(); adder.open(); };
+  gizmo = new Gizmo($('gz'));
+  cube = new ViewCube($('cube'), cam, { onPick: dir => { const v = cam.lookFrom(dir); cam.animTo(cam.fitGoal(sceneBox(), v.az, v.el)); ui.dirty = true; },
+    onOrbit: (dx, dy) => { cam.anim = null; cam.orbit(dx, dy); ui.dirty = true; } });
   buildLibrary();
   bindTools(); bindPointer(); bindKeys();
   // Open mid-use: the DeskCYD screen and a radar beside it.
@@ -58,6 +65,7 @@ const ui = { sel: [], hover: null, tool: 'select', xray: false, keep: true, sect
   refreshAll();
   if (lib.problems.length) toast('Library problems: ' + lib.problems.join('; '));
   new ResizeObserver(() => { ui.dirty = true; }).observe(view);
+  view.addEventListener('scroll', () => { if (view.scrollLeft || view.scrollTop) { view.scrollLeft = 0; view.scrollTop = 0; } });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => ui.dirty = true);
   new MutationObserver(() => ui.dirty = true).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   loop();
@@ -70,11 +78,14 @@ const ui = { sel: [], hover: null, tool: 'select', xray: false, keep: true, sect
   if (location.hash) goto(location.hash.slice(1));
 })();
 
-function loop() { if (ui.dirty) { ui.dirty = false; render(); } requestAnimationFrame(loop); }
+function loop() { if (cam.tick(performance.now())) ui.dirty = true; if (ui.dirty) { ui.dirty = false; render(); } requestAnimationFrame(loop); }
+function fitView() { cam.animTo(cam.fitGoal(sceneBox())); ui.dirty = true; }
+function homeView() { cam.animTo(cam.fitGoal(sceneBox(), 35, 28)); ui.dirty = true; }
+function stdView(n) { cam.anim = null; const a = cam.az, e = cam.el; cam.view(n); const g = cam.fitGoal(sceneBox()); cam.az = a; cam.el = e; cam.animTo(g); ui.dirty = true; }
 const S = () => doc.state;
 const inst = uid => S().inst.get(uid);
 function pruneSel() { ui.sel = ui.sel.filter(u => inst(u)); if (ui.hover && !inst(ui.hover)) ui.hover = null; }
-function refreshAll() { renderProps(); renderTimeline(); $('bUndo').disabled = !doc.past.length; $('bRedo').disabled = !doc.future.length; ui.dirty = true; }
+function refreshAll() { renderProps(); renderTree(); renderTimeline(); $('bUndo').disabled = !doc.past.length; $('bRedo').disabled = !doc.future.length; ui.dirty = true; }
 function sceneBox() {
   let min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9], n = 0;
   for (const it of S().inst.values()) { n++; for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], it.box.min[k]); max[k] = Math.max(max[k], it.box.max[k]); } }
@@ -167,8 +178,27 @@ function bindTools() {
   $('bEnc').onclick = toggleEnc;
   $('bPack').onclick = autoPack;
   $('bHelp').onclick = openHelp;
-  $('bFit').onclick = () => { cam.fit(sceneBox()); ui.dirty = true; };
-  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { cam.view(b.dataset.view); cam.fit(sceneBox()); ui.dirty = true; });
+  $('bHome').onclick = homeView;
+  $('nFit').onclick = fitView;
+  $('nOrbit').onclick = () => setNav(ui.nav === 'orbit' ? null : 'orbit');
+  $('nPan').onclick = () => setNav(ui.nav === 'pan' ? null : 'pan');
+  $('nDisplay').onclick = e => { e.stopPropagation(); toggleMenu('mDisplay', displayMenu); };
+  $('nGrid').onclick = e => { e.stopPropagation(); toggleMenu('mGrid', gridMenu); };
+  $('bLib').onclick = () => {
+    const f = $('libP'), mob = innerWidth <= 900;
+    const show = mob ? !$('lib').classList.contains('open') || f.classList.contains('folded') : f.classList.contains('folded');
+    f.classList.toggle('folded', !show); if (mob) $('lib').classList.toggle('open', show);
+    $('bLib').classList.toggle('on', show); if (show) setTimeout(() => $('libSearch').focus(), 0);
+  };
+  document.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => { const f = $(b.dataset.fold); f.classList.toggle('folded'); if (b.dataset.fold === 'libP') $('bLib').classList.toggle('on', !f.classList.contains('folded')); });
+  $('bLib').classList.add('on');
+  addEventListener('pointerdown', e => { if (!e.target.closest('.menu,.ndrop')) hideMenus(); });
+  const vb = $('valBox');
+  vb.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') applyEdit(vb.value); if (e.key === 'Escape') endEdit(); };
+  vb.onblur = () => setTimeout(endEdit, 120);
+  updateSnapText();
+  try { const b = localStorage.getItem('et-bg'); if (b) ui.bg = b; } catch (e) { /* default */ }
+  view.dataset.bg = ui.bg;
   $('tlStart').onclick = () => doc.setCursor(0);
   $('tlBack').onclick = () => doc.setCursor(doc.d.cursor - 1);
   $('tlFwd').onclick = () => doc.setCursor(doc.d.cursor + 1);
@@ -181,7 +211,7 @@ function closePanes() { $('lib').classList.remove('open'); }
 function setTool(t) {
   ui.tool = t; ui.mFirst = null; ui.mHover = null;
   $('bSelect').classList.toggle('on', t === 'select'); $('bMeasure').classList.toggle('on', t === 'measure');
-  view.classList.toggle('measure', t === 'measure');
+  view.classList.toggle('measure', t === 'measure'); endEdit();
   $('stTool').textContent = t === 'measure' ? 'Measure: click two points' : 'Move';
   if (t === 'measure') hint('Click a point, then a second point. Corners snap. Esc to stop.');
   renderProps(); ui.dirty = true;
@@ -213,15 +243,17 @@ function render() {
   const vp = cam.matrices(), dark = isDark();
   gridData ||= Renderer.gridLines(300, 10, 50);
   const items = [], selSet = new Set(ui.sel);
+  const wire = ui.display === 'wire', edges = ui.display !== 'shaded';
   for (const it of S().inst.values()) {
+    if (ui.hidden.has(it.uid)) continue;
     const b = it.board, g = ren.upload('b:' + b.id, boardMesh(b, lib.ports));
-    const s = selSet.has(it.uid), hv = ui.hover === it.uid;
+    const s = selSet.has(it.uid), hv = ui.hover === it.uid || ui.boxHits?.has(it.uid);
     const BM = enc.boardM(it);
-    items.push({ g, M: BM, alpha: ui.xray && !s ? 0.26 : 1, tint: ACC, tintAmt: s ? 0.1 : hv ? 0.06 : 0, edges: true,
-      edgeColor: s ? [...ACC, 1] : dark ? [0.75, 0.8, 0.84, 0.35] : [0, 0, 0, 0.45] });
-    if (ui.keep && b.keepouts.length) { const k = keepoutMesh(b); if (k) items.push({ g: ren.upload('k:' + b.id, k), M: BM, alpha: 0.13, noCap: true, edges: true, edgeColor: [0.91, 0.3, 0.2, 0.45] }); }
+    items.push({ g, M: BM, alpha: wire ? 0 : ui.xray && !s ? 0.26 : 1, tint: SEL, tintAmt: s ? 0.3 : hv ? 0.15 : 0, edges: edges || s || hv,
+      edgeColor: s ? [0.3, 0.7, 1, 1] : hv ? [0.55, 0.8, 1, 0.9] : wire ? [0.85, 0.88, 0.92, 0.85] : [0.05, 0.06, 0.07, 0.45] });
+    if (ui.keep && b.keepouts.length) { const k = keepoutMesh(b); if (k) items.push({ g: ren.upload('k:' + b.id, k), M: BM, alpha: 0.13, noCap: true, noShadow: true, edges: true, edgeColor: [0.91, 0.3, 0.2, 0.45] }); }
   }
-  items.push(...enc.items(dark, ui.xray));
+  for (const c of enc.items(dark, ui.xray)) items.push(wire ? { ...c, alpha: 0, edges: true, edgeColor: [0.85, 0.88, 0.92, 0.7] } : { ...c, edges, tintAmt: 0.08 });
   const sec = ui.section, k = 'xyz'.indexOf(sec.axis), n = [0, 0, 0];
   n[k] = sec.flip ? -1 : 1;
   const clip = { on: sec.on, plane: [...n, sec.flip ? sec.off : -sec.off] };
@@ -240,12 +272,18 @@ function render() {
   }
   if (mm.length) overlay.push({ data: new Float32Array(mm), color: [...ACC, 1] });
   if (marks.length) overlay.push({ data: new Float32Array(marks), color: dark ? [1, 1, 1, 1] : [0, 0, 0, 1] });
-  ren.draw({ lines: enc.lines(), vp, eye: cam.eye, bg: dark ? [0.071, 0.078, 0.086] : [0.933, 0.945, 0.953], clip, capColor: [0.91, 0.28, 0.22], items, overlay,
-    grid: { data: gridData.data, color: dark ? [1, 1, 1, 0.045] : [0, 0, 0, 0.055], major: gridData.major, majorColor: dark ? [1, 1, 1, 0.12] : [0, 0, 0, 0.13], axes: gridData.axes } });
+  const sb = sceneBox(), shadow = wire || ui.xray ? null : { z: Math.min(0, sb ? sb.min[2] : 0) - 0.05 };
+  ren.draw({ shadow, lines: enc.lines(), vp, eye: cam.eye, bg: null, clip, capColor: [0.91, 0.28, 0.22], items, overlay,
+    grid: ui.gridOn ? (ui.bg === 'light' ? { data: gridData.data, color: [0.25, 0.27, 0.3, 0.1], major: gridData.major, majorColor: [0.25, 0.27, 0.3, 0.22], axes: gridData.axes }
+      : { data: gridData.data, color: [1, 0.97, 0.92, 0.07], major: gridData.major, majorColor: [1, 0.97, 0.92, 0.16], axes: gridData.axes }) : null });
+  // move handle and view cube
+  const gp = gizmoPivot();
+  if (gp) { const D = ui.gz.drag; gizmo.draw(cam, gp, { hover: ui.gz.hover, active: D?.id, label: D?.label, tilt: true }); } else gizmo.clear();
+  cube.draw();
   // labels
   const L = $('labels'); L.replaceChildren();
   for (const l of labels) { const s = cam.project(l.p); if (s[2] < 1) L.append(el('div', { class: 'lbl' + (l.soft ? ' soft' : ''), style: `left:${s[0]}px;top:${s[1]}px` }, l.t)); }
-  if (ui.hover && !ui.drag && ui.tool === 'select') {
+  if (ui.hover && !ui.drag && !ui.gz.drag && !ui.gz.hover && ui.tool === 'select' && !ui.sel.includes(ui.hover)) {
     const it = inst(ui.hover);
     if (it) { const c = cam.project([(it.box.min[0] + it.box.max[0]) / 2, (it.box.min[1] + it.box.max[1]) / 2, it.box.max[2]]); L.append(el('div', { class: 'lbl soft', style: `left:${c[0]}px;top:${c[1]}px` }, it.name)); }
   }
@@ -259,7 +297,7 @@ function pick(px, py, withCase = false) {
   const r = cam.ray(px, py);
   let best = null;
   const sec = ui.section, k = 'xyz'.indexOf(sec.axis), moved = enc.moved();
-  const targets = [...S().inst.values()].map(it => {
+  const targets = [...S().inst.values()].filter(it => !ui.hidden.has(it.uid)).map(it => {
     const BM = moved ? enc.boardM(it) : it.M;
     return { it, M: BM, Minv: moved ? M.invert(BM) : it.Minv, box: moved ? null : it.box, mesh: () => ren.upload('b:' + it.board.id, boardMesh(it.board, lib.ports)).mesh };
   });
@@ -305,33 +343,38 @@ function measurePoint(px, py) {
   return { p: best, snapped: best !== h.p };
 }
 
-// ---------------- mouse / touch ----------------
+// ---------------- mouse / touch (Fusion scheme) ----------------
+// Middle-drag pans, Shift + middle-drag orbits, wheel zooms, double-middle fits. Left click selects,
+// left-drag on empty space draws a selection window. Selected parts get the move handle.
 function bindPointer() {
   const pts = new Map();
-  let mode = null, last = null, downAt = null, moved = 0, pinch = null;
+  let mode = null, last = null, downAt = null, moved = 0, pinch = null, press = null, lastMid = 0, touch = false;
   const xy = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('auxclick', e => e.preventDefault());
   cv.addEventListener('pointerdown', e => {
+    hideMenus(); if (document.activeElement === $('valBox') && !$('valBox').hidden) $('valBox').blur();
     cv.setPointerCapture(e.pointerId);
-    const p = xy(e); pts.set(e.pointerId, p);
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; mode = 'pinch'; ui.drag = null; return; }
-    last = p; downAt = p; moved = 0;
-    if (e.button === 1 || e.button === 2) { mode = 'pan'; return; }
+    const p = xy(e); pts.set(e.pointerId, p); touch = e.pointerType === 'touch';
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; mode = 'pinch'; ui.drag = null; ui.gz.drag = null; hideBox(); return; }
+    last = p; downAt = p; moved = 0; cam.anim = null;
+    if (e.button === 1) {
+      e.preventDefault();
+      if (performance.now() - lastMid < 350) { lastMid = 0; mode = 'none'; fitView(); return; }
+      mode = e.shiftKey ? 'orbit' : 'pan'; view.classList.add(mode === 'orbit' ? 'orbiting' : 'panning'); return;
+    }
+    if (e.button === 2) { mode = 'ctx'; return; }
+    if (ui.nav) { mode = ui.nav; return; }
     if (ui.tool === 'measure') { mode = 'measure'; return; }
     if (enc.placing) { const hc = pick(...p, true); if (hc && enc.placeAt(hc.p)) { mode = 'none'; return; } }
-    const h = pick(...p);
-    if (h) {
-      const uid = h.it.uid;
-      if (e.shiftKey || e.ctrlKey || e.metaKey) { ui.sel = ui.sel.includes(uid) ? ui.sel.filter(u => u !== uid) : [...ui.sel, uid]; mode = 'none'; }
-      else {
-        if (!ui.sel.includes(uid)) ui.sel = [uid];
-        if (enc.moved()) { hint('Parts can\'t be dragged while the view is exploded or tilted. Set Exploded to 0 to move them.'); mode = 'none'; renderProps(); ui.dirty = true; return; }
-        const it = h.it, z = h.p[2];
-        ui.drag = { uid, z, off: M.sub(it.pos, h.p), start: [...it.pos], cur: [...it.pos] };
-        mode = 'drag';
-      }
-      renderProps(); renderTimeline(); ui.dirty = true;
-    } else mode = 'orbit';
+    const gid = ui.tool === 'select' ? gizmo.hit(...p) : null;
+    if (gid) { if (startGizmo(gid, p)) { mode = 'gizmo'; return; } mode = 'none'; return; }
+    const h = pick(...p), add = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (h && ui.sel.includes(h.it.uid) && !add) {
+      if (enc.moved()) { hint('Parts can\'t be moved while the case is exploded or tilted. Set Exploded to 0 to move them.'); mode = 'none'; return; }
+      const it = h.it; ui.drag = { uid: it.uid, z: h.p[2], off: M.sub(it.pos, h.p), start: [...it.pos], cur: [...it.pos] }; mode = 'drag'; endEdit(); return;
+    }
+    press = { h, add }; mode = 'press';
   });
   cv.addEventListener('pointermove', e => {
     const p = xy(e);
@@ -342,40 +385,300 @@ function bindPointer() {
     }
     if (!mode) { hoverAt(p); return; }
     const dx = p[0] - last[0], dy = p[1] - last[1]; last = p; moved += Math.abs(dx) + Math.abs(dy);
-    if (mode === 'orbit' && moved > 3) { cam.orbit(dx, dy); ui.dirty = true; }
+    if (mode === 'orbit') { cam.orbit(dx, dy); ui.dirty = true; }
     else if (mode === 'pan') { cam.pan(dx, dy); ui.dirty = true; }
     else if (mode === 'drag' && moved > 3) dragTo(p, e.altKey);
+    else if (mode === 'gizmo') dragGizmo(p, e.altKey);
     else if (mode === 'measure') hoverAt(p);
+    else if (mode === 'press' && moved > 4) { if (touch && !press.h) { mode = 'orbit'; cam.orbit(dx, dy); } else { mode = 'box'; drawBox(downAt, p); } }
+    else if (mode === 'box') drawBox(downAt, p);
   });
   const up = e => {
     pts.delete(e.pointerId);
     if (mode === 'pinch') { if (pts.size < 2) mode = null; return; }
     const p = xy(e);
+    if (e.button === 1) lastMid = moved <= 3 && (mode === 'pan' || mode === 'orbit') ? performance.now() : 0;
+    view.classList.remove('orbiting', 'panning'); if (ui.nav) setNav(ui.nav);
     if (mode === 'drag') {
       const d = ui.drag; ui.drag = null; ui.guides = [];
       if (moved > 3 && d && M.dist(d.cur, d.start) > 1e-6) doc.move(d.uid, d.cur);
       else ui.dirty = true;
-    } else if (mode === 'orbit' && moved <= 3) { ui.sel = []; renderProps(); renderTimeline(); ui.dirty = true; }
+    } else if (mode === 'gizmo') endGizmo(p);
+    else if (mode === 'press') clickSelect(press);
+    else if (mode === 'box') finishBox(downAt, p, press?.add);
+    else if (mode === 'ctx' && moved <= 3) openCtx(p);
     else if (mode === 'measure' && moved <= 3) measureClick(p);
-    mode = null;
+    mode = null; press = null;
   };
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
-  cv.addEventListener('pointerleave', () => { if (!mode) { ui.hover = null; ui.mHover = null; $('stPos').textContent = ''; ui.dirty = true; } });
-  cv.addEventListener('wheel', e => { e.preventDefault(); const p = xy(e); cam.zoom(Math.exp(e.deltaY * 0.0012), p[0], p[1]); ui.dirty = true; }, { passive: false });
+  cv.addEventListener('pointerleave', () => { if (!mode) { ui.hover = null; ui.mHover = null; ui.gz.hover = null; view.classList.remove('gzhover'); $('stPos').textContent = ''; ui.dirty = true; } });
+  cv.addEventListener('wheel', e => { e.preventDefault(); cam.anim = null; const p = xy(e); cam.zoom(Math.exp(e.deltaY * 0.0012), p[0], p[1]); ui.dirty = true; }, { passive: false });
+}
+function setNav(m) {
+  ui.nav = m; $('nOrbit').classList.toggle('on', m === 'orbit'); $('nPan').classList.toggle('on', m === 'pan');
+  view.classList.toggle('orbiting', m === 'orbit'); view.classList.toggle('panning', m === 'pan');
+  if (m) hint((m === 'orbit' ? 'Orbit' : 'Pan') + ': drag with the left button. Esc to stop.');
+}
+function clickSelect(pr) {
+  const uid = pr?.h?.it?.uid;
+  if (uid) ui.sel = pr.add ? (ui.sel.includes(uid) ? ui.sel.filter(u => u !== uid) : [...ui.sel, uid]) : [uid];
+  else if (!pr?.add) ui.sel = [];
+  endEdit(); ui.sceneShut = false; renderProps(); renderTree(); renderTimeline(); ui.dirty = true;
 }
 function hoverAt(p) {
   if (ui.tool === 'measure') {
     ui.mHover = measurePoint(...p);
     $('stPos').textContent = ui.mHover ? `X ${fmt(ui.mHover.p[0])}  Y ${fmt(ui.mHover.p[1])}  Z ${fmt(ui.mHover.p[2])}${ui.mHover.snapped ? '  (corner)' : ''}` : '';
   } else {
-    const h = pick(...p); const nh = h ? h.it.uid : null;
+    const gh = gizmo.hit(...p);
+    if (gh !== ui.gz.hover) { ui.gz.hover = gh; view.classList.toggle('gzhover', !!gh); }
+    const h = gh ? null : pick(...p); const nh = h ? h.it.uid : null;
     if (nh !== ui.hover) ui.hover = nh;
     const g = planeAt(p, 0);
     $('stPos').textContent = g ? `X ${fmt(g[0], 1)}  Y ${fmt(g[1], 1)}` : '';
   }
   ui.dirty = true;
 }
+
+// ---------------- move handle ----------------
+function selParts() { return ui.sel.map(inst).filter(it => it && !ui.hidden.has(it.uid)); }
+function selBox(list) {
+  const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
+  for (const it of list) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], it.box.min[k]); max[k] = Math.max(max[k], it.box.max[k]); }
+  return { min, max };
+}
+function gizmoPivot() {
+  if (ui.tool !== 'select' || enc.moved() || enc.placing) return null;
+  const D = ui.gz.drag; if (D) return D.res?.move && D.applied ? M.add(D.c, D.applied) : D.c;
+  const list = selParts(); if (!list.length) return null;
+  const b = selBox(list); return b.min.map((v, k) => (v + b.max[k]) / 2);
+}
+function startGizmo(id, p) {
+  const list = selParts(); if (!list.length) return false;
+  const c = gizmoPivot();
+  ui.gz.drag = { id, c, D: beginDrag(id, cam, c, ...p), start: list.map(it => ({ uid: it.uid, pos: [...it.pos], rot: { rx: it.rx || 0, ry: it.ry || 0, rz: it.rz || 0 } })), res: null, out: null };
+  endEdit();
+  const held = list.filter(it => it.locked.x || it.locked.y || it.locked.z);
+  if (held.length && id[0] !== 'r') hint(`${held.map(h => h.name).join(', ')} ${held.length > 1 ? 'are' : 'is'} held by a rule in some directions; the rule wins when you let go.`);
+  return true;
+}
+const step = () => grid();
+// Work out new positions and rotations for the parts from where they started.
+function poseFrom(start, c, res, free) {
+  const out = []; let applied = null, shown = '';
+  if (res.move) {
+    let v = [...res.move];
+    if (res.k !== undefined) { let d = res.d; if (!free) d = Math.round(d / step()) * step(); v = [0, 0, 0]; v[res.k] = d; shown = `${fmt(d, 2)} mm`; }
+    else { if (!free) v = v.map(x => Math.round(x / step()) * step()); shown = `${fmt(M.len(v), 2)} mm`; }
+    applied = v;
+    for (const s of start) out.push({ uid: s.uid, pos: M.add(s.pos, v), rot: { ...s.rot } });
+  } else {
+    let deg = res.deg; if (!free) deg = Math.round(deg / ui.angleStep) * ui.angleStep;
+    shown = `${fmt(deg, 1)}°`;
+    const Rd = axisRot(res.axis, deg);
+    for (const s of start) {
+      const R = M.mul(Rd, rotM(s.rot)), e = eulerZYX(R);
+      out.push({ uid: s.uid, pos: M.add(c, M.xdir(Rd, M.sub(s.pos, c))), rot: { rx: e.rx, ry: e.ry, rz: e.rz } });
+    }
+    applied = deg;
+  }
+  return { out, applied, shown };
+}
+function previewPose(out) {
+  for (const q of out) { const it = inst(q.uid); if (!it) continue; it.pos = q.pos; it.rx = q.rot.rx; it.ry = q.rot.ry; it.rz = q.rot.rz; place(it); }
+}
+function dragGizmo(p, free) {
+  const G = ui.gz.drag; if (!G) return;
+  G.res = updateDrag(G.D, cam, ...p);
+  const r = poseFrom(G.start, G.c, G.res, free);
+  G.out = r.out; G.applied = r.applied; G.label = { t: r.shown, x: p[0], y: p[1] };
+  previewPose(r.out);
+  $('stPos').textContent = (G.res.move ? 'Move ' : 'Rotate ') + r.shown + (free ? '  (free)' : '');
+  ui.dirty = true;
+}
+function endGizmo(p) {
+  const G = ui.gz.drag; ui.gz.drag = null;
+  if (!G?.out || !G.res) { ui.dirty = true; return; }
+  const same = G.out.every((q, i) => { const s = G.start[i]; return M.dist(q.pos, s.pos) < 1e-6 && ['rx', 'ry', 'rz'].every(k => Math.abs(q.rot[k] - s.rot[k]) < 1e-6); });
+  if (same) { doc.rebuild(); ui.dirty = true; return; }
+  doc.pose(G.out);
+  // a box to type an exact distance or angle, for single-direction moves and turns
+  if (G.res.k !== undefined || G.res.axis !== undefined) {
+    const val = G.res.k !== undefined ? G.applied[G.res.k] : G.applied;
+    beginEdit({ start: G.start, c: G.c, k: G.res.k, axis: G.res.axis, unit: G.res.k !== undefined ? 'mm' : '°' }, val, p);
+  }
+}
+function beginEdit(E, val, p) {
+  ui.edit = E; const vb = $('valBox');
+  vb.value = fmt(val, 2) + (E.unit === '°' ? '°' : ' mm'); vb.hidden = false;
+  const W = view.clientWidth, H = view.clientHeight;
+  vb.style.left = Math.min(W - 110, p[0] + 18) + 'px'; vb.style.top = Math.min(H - 60, p[1] + 10) + 'px';
+  vb.title = (E.unit === '°' ? 'Angle' : 'Distance') + ': type an exact value and press Enter';
+  setTimeout(() => { vb.focus({ preventScroll: true }); vb.select(); }, 0);
+}
+function applyEdit(txt) {
+  const E = ui.edit; if (!E) return;
+  const r = tryExpr(String(txt).replace(/mm|°|deg/gi, '').trim(), P());
+  if (r.err) { toast(r.err); return; }
+  const res = E.unit === '°' ? { axis: E.axis, deg: r.v } : (() => { const v = [0, 0, 0]; v[E.k] = r.v; return { move: v, k: E.k, d: r.v }; })();
+  const { out } = poseFrom(E.start, E.c, res, true);
+  doc.pose(out); endEdit();
+}
+function endEdit() { ui.edit = null; const vb = $('valBox'); if (!vb.hidden) { vb.hidden = true; } }
+
+// ---------------- window selection ----------------
+function drawBox(a, b) {
+  const bx = $('boxSel'), cross = b[0] < a[0];
+  bx.hidden = false; bx.classList.toggle('cross', cross);
+  Object.assign(bx.style, { left: Math.min(a[0], b[0]) + 'px', top: Math.min(a[1], b[1]) + 'px', width: Math.abs(b[0] - a[0]) + 'px', height: Math.abs(b[1] - a[1]) + 'px' });
+  ui.boxHits = new Set(boxHits(a, b)); ui.dirty = true;
+}
+function hideBox() { $('boxSel').hidden = true; ui.boxHits = null; }
+// Left-to-right picks parts fully inside the window; right-to-left picks anything it touches.
+function boxHits(a, b) {
+  const cross = b[0] < a[0], x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  const out = [];
+  for (const it of S().inst.values()) {
+    if (ui.hidden.has(it.uid)) continue;
+    const BM = enc.boardM(it), bb = it.board.box, q = [];
+    for (let c = 0; c < 8; c++) q.push(cam.project(M.xform(BM, [c & 1 ? bb.max[0] : bb.min[0], c & 2 ? bb.max[1] : bb.min[1], c & 4 ? bb.max[2] : bb.min[2]])));
+    const inR = v => v[0] >= x0 && v[0] <= x1 && v[1] >= y0 && v[1] <= y1;
+    const inside = q.every(inR), touch = inside || rectHitsHull([x0, y0, x1, y1], hull(q));
+    if (cross ? touch : inside) out.push(it.uid);
+  }
+  return out;
+}
+function hull(P) {
+  const p = P.map(v => [v[0], v[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const v of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], v) <= 0) lo.pop(); lo.push(v); }
+  for (const v of p.reverse()) { while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], v) <= 0) hi.pop(); hi.push(v); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+// Separating-axis test between a screen rectangle and a convex polygon.
+function rectHitsHull([x0, y0, x1, y1], H) {
+  if (H.length < 3) return false;
+  const R = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const sep = (A, B) => { for (let i = 0; i < A.length; i++) { const a = A[i], b = A[(i + 1) % A.length], n = [a[1] - b[1], b[0] - a[0]];
+    const pa = A.map(v => v[0] * n[0] + v[1] * n[1]), pb = B.map(v => v[0] * n[0] + v[1] * n[1]);
+    if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return true; } return false; };
+  return !sep(R, H) && !sep(H, R);
+}
+function finishBox(a, b, add) {
+  const hits = boxHits(a, b); hideBox();
+  ui.sel = add ? [...new Set([...ui.sel, ...hits])] : hits;
+  endEdit(); ui.sceneShut = false; renderProps(); renderTree(); renderTimeline(); ui.dirty = true;
+}
+
+// ---------------- menus ----------------
+function hideMenus() { for (const id of ['mDisplay', 'mGrid', 'ctx']) $(id).hidden = true; }
+function toggleMenu(id, build) { const m = $(id), was = !m.hidden; hideMenus(); if (was) return; m.replaceChildren(...build()); m.hidden = false; }
+function mItem(t, fn, { check, kb, bad, off } = {}) {
+  return el('button', { role: 'menuitem', class: bad ? 'bad' : '', disabled: off, onclick: () => { hideMenus(); fn(); } },
+    el('span', { class: 'ck' }, check === undefined ? '' : check ? '✓' : ''), el('span', {}, t), kb ? el('span', { class: 'kb' }, kb) : null);
+}
+function displayMenu() {
+  const set = v => { ui.display = v; ui.dirty = true; };
+  return [el('div', { class: 'mh' }, 'VISUAL STYLE'),
+    mItem('Shaded', () => set('shaded'), { check: ui.display === 'shaded' }),
+    mItem('Shaded with visible edges', () => set('edges'), { check: ui.display === 'edges' }),
+    mItem('Wireframe', () => set('wire'), { check: ui.display === 'wire' }),
+    el('div', { class: 'mh' }, 'BACKGROUND'),
+    ...[['fusion', 'Fusion blue-grey'], ['light', 'Light'], ['warm', 'Warm dark'], ['dark', 'Dark']].map(([k, t]) => mItem(t, () => setBg(k), { check: ui.bg === k })),
+    el('hr'),
+    mItem('X-ray', () => $('bXray').click(), { check: ui.xray, kb: 'X' }),
+    mItem('Keep-out zones', () => $('bKeep').click(), { check: ui.keep, kb: 'K' }),
+    mItem('Show all hidden parts', showAll, { off: !ui.hidden.size && !(enc.partList().some(p => p.hidden)) })];
+}
+function gridMenu() {
+  const g = el('input', { type: 'text', value: P().grid?.expr ?? '1', 'aria-label': 'Move step in mm', inputmode: 'decimal' });
+  g.onchange = () => { const r = tryExpr(g.value, P()); if (r.err || r.v <= 0) { toast(r.err || 'Use a step above 0'); return; } doc.setParam('grid', { expr: g.value.trim() }); updateSnapText(); };
+  const a = el('input', { type: 'text', value: String(ui.angleStep), 'aria-label': 'Angle step in degrees', inputmode: 'decimal' });
+  a.onchange = () => { const v = parseFloat(a.value); if (!(v > 0)) { toast('Use an angle above 0'); return; } ui.angleStep = v; updateSnapText(); };
+  for (const i of [g, a]) i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') i.blur(); };
+  return [mItem('Show grid', () => { ui.gridOn = !ui.gridOn; ui.dirty = true; }, { check: ui.gridOn }),
+    el('hr'), el('div', { class: 'mh' }, 'SNAPS'),
+    el('label', { class: 'mi' }, el('span', {}, 'Move step (mm)'), g),
+    el('label', { class: 'mi' }, el('span', {}, 'Angle step (°)'), a),
+    el('div', { class: 'mh', style: 'text-transform:none;letter-spacing:0' }, 'Hold Alt while dragging to move freely.')];
+}
+function setBg(k) { ui.bg = k; view.dataset.bg = k; try { localStorage.setItem('et-bg', k); } catch (e) { /* not kept */ } ui.dirty = true; }
+function updateSnapText() { $('stSnap').textContent = `Snap ${fmt(grid(), 2)} mm · ${fmt(ui.angleStep, 1)}° · hold Alt to move freely`; }
+function openCtx(p) {
+  const h = pick(...p), m = $('ctx'), items = [];
+  if (h) {
+    const it = h.it;
+    if (!ui.sel.includes(it.uid)) { ui.sel = [it.uid]; refreshAll(); }
+    const one = ui.sel.length === 1;
+    items.push(el('div', { class: 'mh' }, one ? it.name.toUpperCase() : ui.sel.length + ' PARTS'));
+    if (one) items.push(mItem('Turn 90°', () => rotate(it, 90), { kb: 'R' }), mItem('Upside down', () => flip(it, !it.flip), { kb: 'F' }));
+    if (selParts().some(q => Math.abs(q.rx || 0) > 1e-6 || Math.abs(q.ry || 0) > 1e-6)) items.push(mItem('Lay flat', layFlat));
+    if (one) items.push(mItem('Duplicate', () => duplicate(it), { kb: 'D' }));
+    items.push(el('hr'), mItem('Hide', toggleHideSel, { kb: 'V' }), mItem('Isolate', isolateSel));
+    if (ui.hidden.size) items.push(mItem('Show all', showAll));
+    items.push(mItem('Look at', lookAtSel), el('hr'), mItem('Delete', deleteSel, { kb: 'Del', bad: true }));
+  } else {
+    items.push(mItem('Fit', fitView, { kb: 'F6' }), mItem('Home view', homeView));
+    if (ui.hidden.size || enc.partList().some(q => q.hidden)) items.push(mItem('Show all', showAll));
+    items.push(el('hr'), mItem('Measure', () => setTool('measure'), { kb: 'I' }), mItem('Section analysis', toggleSection, { kb: 'C' }),
+      mItem(ui.encPanel ? 'Close enclosure' : 'Enclosure', toggleEnc, { kb: 'E' }));
+    if (S().inst.size > 1) items.push(mItem('Auto-pack', autoPack, { kb: 'A' }));
+  }
+  m.replaceChildren(...items); m.hidden = false;
+  const W = view.clientWidth, H = view.clientHeight, w = m.offsetWidth, hh = m.offsetHeight;
+  m.style.left = Math.min(p[0], W - w - 4) + 'px'; m.style.top = Math.min(p[1], H - hh - 4) + 'px';
+}
+function toggleHideSel() {
+  const list = ui.sel.filter(u => inst(u)); if (!list.length) return;
+  const allHidden = list.every(u => ui.hidden.has(u));
+  for (const u of list) allHidden ? ui.hidden.delete(u) : ui.hidden.add(u);
+  if (!allHidden) ui.sel = [];
+  refreshAll();
+}
+function isolateSel() { for (const it of S().inst.values()) if (!ui.sel.includes(it.uid)) ui.hidden.add(it.uid); else ui.hidden.delete(it.uid); if (enc.state.show) { enc.state.show = false; } refreshAll(); hint('Isolated. Right-click empty space → Show all to bring everything back.'); }
+function showAll() { ui.hidden.clear(); enc.state.hide.clear(); enc.state.show = true; enc.state.lid = true; refreshAll(); }
+function lookAtSel() {
+  const list = selParts(); if (!list.length) return;
+  const b = selBox(list), up = M.xdir(list[0].M, [0, 0, 1]), v = cam.lookFrom(up);
+  cam.animTo(cam.fitGoal(b, v.az, v.el)); ui.dirty = true;
+}
+function layFlat() {
+  const list = selParts(); if (!list.length) return;
+  doc.pose(list.map(it => {
+    const probe = { ...it, rx: 0, ry: 0, pos: [...it.pos] }; place(probe);
+    return { uid: it.uid, pos: [it.pos[0], it.pos[1], it.pos[2] + it.box.min[2] - probe.box.min[2]], rot: { rx: 0, ry: 0, rz: it.rz || 0 } };
+  }));
+}
+
+// ---------------- browser tree ----------------
+function renderTree() {
+  const T = $('tree'); if (!T || !doc) return;
+  const eye = (hidden, fn, label) => el('button', { class: 'eye', title: hidden ? 'Show' : 'Hide', 'aria-label': (hidden ? 'Show ' : 'Hide ') + label, onclick: e => { e.stopPropagation(); fn(); } }, icon(hidden ? 'eyeOff' : 'eye'));
+  const node = (key, label, ic, { kids, hidden, onEye, onClick, sel, count } = {}) => {
+    const shut = ui.fold.has(key);
+    const row = el('div', { class: 'tn' + (shut ? ' shut' : '') + (hidden ? ' hid' : '') + (sel ? ' sel' : ''), onclick: onClick || (kids ? () => { shut ? ui.fold.delete(key) : ui.fold.add(key); renderTree(); } : null) },
+      kids ? el('button', { class: 'tw', 'aria-label': shut ? 'Expand' : 'Collapse', onclick: e => { e.stopPropagation(); shut ? ui.fold.delete(key) : ui.fold.add(key); renderTree(); } }, icon('chev')) : el('span', { class: 'tw' }),
+      el('span', { class: 'ic' }, icon(ic)), el('span', { class: 'nm', title: label }, label), count !== undefined ? el('span', { class: 'ct' }, String(count)) : null,
+      onEye ? eye(hidden, onEye, label) : null);
+    return el('li', {}, row, kids && !shut ? el('ul', {}, ...kids) : null);
+  };
+  const parts = [...S().inst.values()];
+  const boardKids = parts.map(it => node('b:' + it.uid, it.name, 'board', { hidden: ui.hidden.has(it.uid), sel: ui.sel.includes(it.uid),
+    onEye: () => { ui.hidden.has(it.uid) ? ui.hidden.delete(it.uid) : ui.hidden.add(it.uid); ui.sel = ui.sel.filter(u => !ui.hidden.has(u)); refreshAll(); },
+    onClick: e => { const u = it.uid; ui.sel = e.shiftKey || e.ctrlKey || e.metaKey ? (ui.sel.includes(u) ? ui.sel.filter(x => x !== u) : [...ui.sel, u]) : [u]; ui.sceneShut = false; endEdit(); refreshAll(); } }));
+  const allHid = parts.length && parts.every(it => ui.hidden.has(it.uid));
+  const top = [node('boards', 'Boards', 'folder', { kids: boardKids, count: parts.length, hidden: allHid,
+    onEye: parts.length ? () => { if (allHid) ui.hidden.clear(); else parts.forEach(it => ui.hidden.add(it.uid)); ui.sel = []; refreshAll(); } : null })];
+  if (S().enclosure) {
+    const E = enc.state, pl = enc.partList();
+    top.push(node('case', 'Enclosure', 'case', { hidden: !E.show, count: pl.length, onEye: () => { E.show = !E.show; refreshAll(); },
+      kids: pl.map(p => node('c:' + p.key, p.name, 'body', { hidden: !E.show || p.hidden, onEye: () => { if (!E.show) E.show = true; enc.toggleHide(p.key); renderTree(); },
+        onClick: () => { if (!ui.encPanel) toggleEnc(); } })) }));
+  }
+  T.replaceChildren(el('ul', { class: 'tree' }, node('root', 'Workspace', 'folder', { kids: top })));
+}
+
 function planeAt(p, z) {
   const r = cam.ray(...p); if (Math.abs(r.d[2]) < 1e-9) return null;
   const t = (z - r.o[2]) / r.d[2]; return t > 0 ? M.add(r.o, M.scale(r.d, t)) : null;
@@ -427,29 +730,31 @@ function bindKeys() {
     const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); doc.undo(); return; }
     if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); doc.redo(); return; }
-    if (ctrl && k === 'a') { e.preventDefault(); ui.sel = [...S().inst.keys()]; refreshAll(); return; }
+    if (ctrl && k === 'a') { e.preventDefault(); ui.sel = [...S().inst.keys()].filter(u => !ui.hidden.has(u)); refreshAll(); return; }
     if (ctrl) return;
     const one = ui.sel.length ? inst(ui.sel[ui.sel.length - 1]) : null;
     switch (e.key) {
       case 'Delete': case 'Backspace': deleteSel(); break;
-      case 'Escape': if (enc.cancelPlacing()) break; if (ui.mFirst) ui.mFirst = null; else if (ui.tool !== 'select') setTool('select'); else { ui.sel = []; refreshAll(); } ui.dirty = true; break;
+      case 'Escape': hideMenus(); if (ui.edit) { endEdit(); break; } if (ui.nav) { setNav(null); break; } if (enc.cancelPlacing()) break; if (ui.mFirst) ui.mFirst = null; else if (ui.tool !== 'select') setTool('select'); else { ui.sel = []; refreshAll(); } ui.dirty = true; break;
       case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown': case 'PageUp': case 'PageDown': {
         if (!ui.sel.length) return; e.preventDefault();
         const s = grid() * (e.shiftKey ? 10 : 1), dv = { ArrowLeft: [-s, 0, 0], ArrowRight: [s, 0, 0], ArrowUp: [0, s, 0], ArrowDown: [0, -s, 0], PageUp: [0, 0, s], PageDown: [0, 0, -s] }[e.key];
         nudge(dv); break;
       }
-      case 'Home': cam.fit(sceneBox()); ui.dirty = true; break;
-      case '1': cam.view('iso'); cam.fit(sceneBox()); ui.dirty = true; break;
-      case '2': cam.view('top'); cam.fit(sceneBox()); ui.dirty = true; break;
-      case '3': cam.view('front'); cam.fit(sceneBox()); ui.dirty = true; break;
-      case '4': cam.view('right'); cam.fit(sceneBox()); ui.dirty = true; break;
+      case 'F6': e.preventDefault(); fitView(); break;
+      case 'Home': homeView(); break;
+      case '1': homeView(); break;
+      case '2': stdView('top'); break;
+      case '3': stdView('front'); break;
+      case '4': stdView('right'); break;
       case '?': openHelp(); break;
       default:
         if (k === 'r' && one) rotate(one, e.shiftKey ? -90 : 90);
         else if (k === 'f' && one) flip(one, !one.flip);
         else if (k === 'd' && one) duplicate(one);
-        else if (k === 'v') setTool('select');
-        else if (k === 'm') setTool(ui.tool === 'measure' ? 'select' : 'measure');
+        else if (k === 'v') toggleHideSel();
+        else if (k === 'm') setTool('select');
+        else if (k === 'i') setTool(ui.tool === 'measure' ? 'select' : 'measure');
         else if (k === 'c') toggleSection();
         else if (k === 'x') $('bXray').click();
         else if (k === 'k') $('bKeep').click();
@@ -486,7 +791,7 @@ function nudge(dv) {
 }
 function duplicate(it) {
   const uid = doc.newUid(), gap = num('gap', 3);
-  doc.addOp('add', { uid, board: it.board.id, name: it.name + ' copy', x: fmt(it.pos[0] + (it.box.max[0] - it.box.min[0]) + gap), y: fmt(it.pos[1]), z: fmt(it.pos[2]), rz: fmt(it.rz), flip: it.flip });
+  doc.addOp('add', { uid, board: it.board.id, name: it.name + ' copy', x: fmt(it.pos[0] + (it.box.max[0] - it.box.min[0]) + gap), y: fmt(it.pos[1]), z: fmt(it.pos[2]), rx: fmt(it.rx || 0), ry: fmt(it.ry || 0), rz: fmt(it.rz), flip: it.flip });
   ui.sel = [uid]; refreshAll();
 }
 function deleteSel() {
@@ -497,23 +802,31 @@ function deleteSel() {
 }
 
 // ---------------- details panel ----------------
+// The right-hand panel is a Fusion-style command dialog: title bar, scrolling body, close button.
 function renderProps() {
   const box = $('props'); box.replaceChildren(el('button', { class: 'b closeP', onclick: () => box.classList.remove('open') }, 'Close'));
-  if (ui.tool === 'measure') box.append(measurePanel());
-  if (ui.section.on) box.append(sectionPanel());
-  if (ui.encPanel) { box.append(enc.panel()); return; }
+  if (typeof renderTree === 'function' && doc) renderTree();
+  const body = [];
+  let title = 'WORKSPACE', ic = 'case', close = () => { ui.sceneShut = true; renderProps(); };
   const sel = ui.sel.map(inst).filter(Boolean);
-  if (sel.length === 1) box.append(...partPanel(sel[0]));
-  else if (sel.length > 1) box.append(rulesPanel(sel));
-  else box.append(scenePanel());
+  if (ui.encPanel) { title = 'ENCLOSURE'; ic = 'case'; close = toggleEnc; body.push(enc.panel()); }
+  else if (sel.length === 1) { title = 'PART · ' + sel[0].name.toUpperCase(); ic = 'move'; close = () => { ui.sel = []; endEdit(); refreshAll(); }; body.push(...partPanel(sel[0])); }
+  else if (sel.length > 1) { title = sel.length + ' PARTS SELECTED'; ic = 'link'; close = () => { ui.sel = []; endEdit(); refreshAll(); }; body.push(rulesPanel(sel)); }
+  else if (!ui.sceneShut) body.push(scenePanel());
+  if (ui.section.on) { body.unshift(sectionPanel()); if (!body[1]) { title = 'SECTION ANALYSIS'; ic = 'grid'; close = toggleSection; } }
+  if (ui.tool === 'measure') { body.unshift(measurePanel()); title = 'MEASURE'; ic = 'edit'; close = () => setTool('select'); }
+  if (!body.length) return;
+  box.append(el('div', { class: 'dlgP' },
+    el('div', { class: 'dlgHead' }, icon(ic), el('span', {}, title), el('button', { class: 'x', title: 'Close', 'aria-label': 'Close', onclick: close }, icon('x'))),
+    el('div', { class: 'dlgScroll' }, ...body)));
 }
 function sec(title, ...kids) { return el('div', { class: 'sec' }, title ? el('h2', {}, title) : null, ...kids); }
 function scenePanel() {
   const b = sceneBox(), n = S().inst.size;
-  return sec('Workspace',
+  return sec(null,
     n ? el('dl', { class: 'kv' }, el('dt', {}, 'Parts'), el('dd', {}, String(n)), el('dt', {}, 'Overall size'), el('dd', {}, `${fmt(b.max[0] - b.min[0], 1)} × ${fmt(b.max[1] - b.min[1], 1)} × ${fmt(b.max[2] - b.min[2], 1)} mm`)) : null,
-    el('p', { class: 'note' }, 'Click a part to select it, drag to move it. Shift-click a second part to line them up with rules.'),
-    el('p', { class: 'note' }, 'Drag empty space to spin the view, right-drag to pan, scroll to zoom.'),
+    el('p', { class: 'note' }, 'Click a part to select it. Drag the arrows to slide it, the arcs to rotate it, the squares to move it on a plane. Shift-click a second part to line them up with rules.'),
+    el('p', { class: 'note' }, 'Middle-drag to pan, Shift + middle-drag to orbit, scroll to zoom. Click the cube to look from a side, edge or corner.'),
     n > 1 ? el('button', { class: 'b', onclick: autoPack }, 'Auto-pack the parts') : null,
     el('button', { class: 'b pri', onclick: toggleEnc }, S().enclosure ? 'Enclosure settings' : 'Make an enclosure'),
     layoutsSec());
@@ -535,7 +848,7 @@ function layoutsSec() {
 }
 function partPanel(it) {
   const b = it.board, out = [];
-  const pos = el('div', { class: 'sec' }, el('h2', {}, it.name), el('p', { class: 'note' }, b.name));
+  const pos = el('div', { class: 'sec' }, el('p', { class: 'note' }, b.name));
   pos.append(field({ label: 'Name', type: 'text' }, it.name, P(), v => v && setStep('rename', it.uid, { name: v })));
   for (const [k, i] of [['x', 0], ['y', 1], ['z', 2]]) {
     pos.append(field({ ...FIELDS[k] }, it.locked[k] ? fmt(it.pos[i]) : it.ex[k], P(), v => {
@@ -543,10 +856,12 @@ function partPanel(it) {
     }));
     if (it.locked[k]) pos.append(el('div', { class: 'lock' }, `${k.toUpperCase()} is held by a rule (see below).`));
   }
-  pos.append(field({ label: 'Turn', type: 'select', options: [[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']].concat([0, 90, 180, 270].includes(Math.round(it.rz)) ? [] : [[it.rz, fmt(it.rz) + '°']]) }, Math.round(it.rz * 100) / 100, P(), v => setStep('rotate', it.uid, { rz: String(v) })));
+  for (const k of ['rx', 'ry', 'rz']) pos.append(field({ ...FIELDS[k] }, it.ex[k] ?? '0', P(), v => setStep('rotate', it.uid, { rx: it.ex.rx ?? '0', ry: it.ex.ry ?? '0', rz: it.ex.rz ?? '0', [k]: v })));
   pos.append(field({ label: 'Upside down', type: 'bool' }, it.flip, P(), v => flip(it, v)));
+  pos.append(el('p', { class: 'note' }, 'Drag the handle in the view to move or rotate. After a drag, type an exact value in the box beside it.'));
   pos.append(el('div', { class: 'btns' },
-    el('button', { class: 'b', title: 'Rotate 90° (R)', onclick: () => rotate(it, 90) }, 'Turn 90°'),
+    el('button', { class: 'b', title: 'Rotate 90° about Z (R)', onclick: () => rotate(it, 90) }, 'Turn 90°'),
+    el('button', { class: 'b', title: 'Clear the tilt and sit it flat', disabled: !(Math.abs(it.rx || 0) > 1e-6 || Math.abs(it.ry || 0) > 1e-6), onclick: layFlat }, 'Lay flat'),
     el('button', { class: 'b', title: 'Put the lowest point on the grid', onclick: () => { const z = it.pos[2] - it.box.min[2]; doc.move(it.uid, [it.pos[0], it.pos[1], z]); } }, 'Sit on grid'),
     el('button', { class: 'b', title: 'Duplicate (D)', onclick: () => duplicate(it) }, 'Duplicate'),
     el('button', { class: 'b', onclick: () => doc.addOp('rule', { rid: doc.newRid(), kind: 'origin', axis: 'x', a: it.uid }) }, 'Centre on X 0'),
@@ -633,6 +948,7 @@ function renderTimeline() {
   const d = doc.d, errs = S().errs;
   if (!d.ops.length) { box.append(el('span', { class: 'tlEmpty' }, 'Every change you make shows up here as a step you can edit, switch off or roll back to.')); return; }
   const actions = i => { const op = d.ops[i]; return el('span', { class: 'acts', style: 'display:contents' },
+      el('span', { class: 'tlName' }, `${i + 1}. ${doc.opText(op)}`),
       el('button', { class: 'st', title: 'Edit this step', onclick: () => editStep(i) }, icon('edit'), el('span', {}, 'Edit')),
       el('button', { class: 'st', title: op.off ? 'Switch this step back on' : 'Skip this step without deleting it', onclick: () => doc.toggleOp(i) }, icon('eye'), el('span', {}, op.off ? 'Switch on' : 'Switch off')),
       el('button', { class: 'st', title: 'Roll the marker to just after this step', onclick: () => doc.setCursor(i + 1) }, icon('flag'), el('span', {}, 'Roll here')),
@@ -641,13 +957,13 @@ function renderTimeline() {
     if (i === d.cursor) box.append(el('span', { class: 'marker', title: 'Timeline marker: steps after it are not applied' }));
     const T = OPS[op.type] || {}, bad = errs[i];
     const chip = el('button', { class: 'st' + (i >= d.cursor ? ' later' : '') + (op.off ? ' off' : '') + (bad ? ' bad' : '') + (ui.step === i ? ' sel' : ''),
-      title: (bad ? bad.join('\n') + '\n' : '') + 'Click for options, double-click to edit', ondblclick: () => editStep(i),
+      title: `${i + 1}. ${doc.opText(op)}\n` + (bad ? bad.join('\n') + '\n' : '') + 'Click for options, double-click to edit', 'aria-label': `Step ${i + 1}: ${doc.opText(op)}`, ondblclick: () => editStep(i),
       onclick: () => {
         box.querySelector('.acts')?.remove(); box.querySelectorAll('.st.sel').forEach(c => c.classList.remove('sel'));
         if (ui.step === i) { ui.step = -1; return; }
         ui.step = i; chip.classList.add('sel'); chip.after(actions(i));
         const u = op.args.uid || op.args.a; if (u && inst(u)) { ui.sel = [u]; renderProps(); ui.dirty = true; }
-      } }, icon(T.icon || 'flag'), el('span', {}, `${i + 1}. ${doc.opText(op)}`));
+      } }, icon(T.icon || 'flag'), el('span', { class: 'n' }, String(i + 1)));
     box.append(chip);
     if (ui.step === i) box.append(actions(i));
   });
@@ -696,9 +1012,12 @@ function openParams() {
   modal('Parameters', body, [{ t: 'Done', pri: true, fn: closeModal }]);
 }
 function openHelp() {
-  const keys = [['Drag empty space', 'Spin the view'], ['Right-drag / two fingers', 'Pan'], ['Scroll / pinch', 'Zoom'], ['Click / Shift-click', 'Select / add to selection'],
-    ['Drag a part', 'Move it (snaps to grid and edges; hold Alt to stop snapping)'], ['Arrows, PageUp/Down', 'Nudge by the grid (Shift = ×10)'], ['R / Shift+R', 'Turn 90°'], ['F', 'Upside down'],
-    ['D', 'Duplicate'], ['Delete', 'Delete'], ['M', 'Measure'], ['C', 'Section view'], ['X', 'X-ray'], ['K', 'Keep-out zones'], ['P', 'Parameters'], ['E', 'Enclosure'], ['A', 'Auto-pack'], ['1 2 3 4 / Home', 'Iso, top, front, right / fit'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo']];
+  const keys = [['Middle-drag', 'Pan'], ['Shift + middle-drag', 'Orbit'], ['Scroll', 'Zoom'], ['Double-click middle / F6', 'Fit'], ['ViewCube', 'Click a face, edge or corner; drag to orbit'],
+    ['Click / Shift-click', 'Select / add to selection'], ['Drag on empty space', 'Window select (left to right: fully inside; right to left: touching)'],
+    ['Handle arrows / arcs / squares', 'Slide / rotate / move on a plane (hold Alt for no snapping)'], ['Drag a selected part', 'Slide it flat, snapping to other parts\' edges'],
+    ['Right-click', 'Menu'], ['Arrows, PageUp/Down', 'Nudge by the grid (Shift = ×10)'], ['R / Shift+R', 'Turn 90°'], ['F', 'Upside down'],
+    ['D', 'Duplicate'], ['V', 'Hide / show'], ['Delete', 'Delete'], ['M', 'Move'], ['I', 'Measure'], ['C', 'Section analysis'], ['X', 'X-ray'], ['K', 'Keep-out zones'], ['P', 'Parameters'], ['E', 'Enclosure'], ['A', 'Auto-pack'],
+    ['Home / 2 3 4', 'Home view / top, front, right'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo']];
   modal('Shortcuts', el('div', { class: 'keys' }, ...keys.flatMap(([k, v]) => [el('kbd', {}, k), el('span', {}, v)])), [{ t: 'Close', pri: true, fn: closeModal }]);
 }
 
@@ -714,4 +1033,4 @@ let hintT = 0;
 function hint(t) { const h = $('hint'); h.textContent = t; h.classList.add('show'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('show'), 2600); }
 let toastT = 0;
 function toast(t) { const h = $('toast'); h.textContent = t; h.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => h.classList.remove('show'), 3200); }
-window.__toolkit = { enc: () => enc,  get doc() { return doc; }, get ui() { return ui; }, cam, setTool, toggleSection, addBoard };
+window.__toolkit = { enc: () => enc, gizmo: () => gizmo,  get doc() { return doc; }, get ui() { return ui; }, cam, setTool, toggleSection, addBoard };

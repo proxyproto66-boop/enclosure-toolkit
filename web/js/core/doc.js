@@ -19,7 +19,8 @@ const MODE = { min: 'low edges', center: 'centres', max: 'high edges' };
 export const OPS = {
   add:    { icon: 'plus',  fields: ['name', 'x', 'y', 'z', 'rz', 'flip'], text: (a) => `Add ${a.name}` },
   move:   { icon: 'move',  fields: ['x', 'y', 'z'],  text: (a, n) => `Move ${n}` },
-  rotate: { icon: 'rot',   fields: ['rz', 'flip'],   text: (a, n) => a.rz === undefined ? `${a.flip ? 'Flip' : 'Unflip'} ${n}` : `Turn ${n} to ${a.rz}°` },
+  rotate: { icon: 'rot',   fields: ['rx', 'ry', 'rz', 'flip'], text: (a, n) => a.rz === undefined && a.rx === undefined && a.ry === undefined ? `${a.flip ? 'Flip' : 'Unflip'} ${n}` : `Rotate ${n}` },
+  pose:   { icon: 'move',  fields: ['x', 'y', 'z', 'rx', 'ry', 'rz'], text: (a, n) => `Move ${n}` },
   rename: { icon: 'text',  fields: ['name'],         text: (a, n) => `Rename to ${a.name}` },
   remove: { icon: 'trash', fields: [],               text: (a, n) => `Delete ${n}` },
   rule:   { icon: 'link',  fields: ['value'],        text: (a, n, nb, ev) => ruleText(a, n, nb, ev) },
@@ -33,7 +34,9 @@ export const FIELDS = {
   x:     { label: 'X', type: 'expr', unit: 'mm' },
   y:     { label: 'Y', type: 'expr', unit: 'mm' },
   z:     { label: 'Z', type: 'expr', unit: 'mm' },
-  rz:    { label: 'Turn', type: 'expr', unit: '°' },
+  rx:    { label: 'Tilt X', type: 'expr', unit: '°' },
+  ry:    { label: 'Tilt Y', type: 'expr', unit: '°' },
+  rz:    { label: 'Turn Z', type: 'expr', unit: '°' },
   flip:  { label: 'Upside down', type: 'bool' },
   value: { label: 'Distance', type: 'expr', unit: 'mm' },
 };
@@ -63,11 +66,12 @@ export function replay(doc, lib) {
       case 'add': {
         const board = lib.boards[a.board];
         if (!board) { (errs[i] ||= []).push('Board "' + a.board + '" is not in the library'); return; }
-        inst.set(a.uid, { uid: a.uid, board, name: a.name, ex: { x: a.x, y: a.y, z: a.z, rz: a.rz }, flip: !!a.flip, made: i });
+        inst.set(a.uid, { uid: a.uid, board, name: a.name, ex: { x: a.x, y: a.y, z: a.z, rx: a.rx ?? '0', ry: a.ry ?? '0', rz: a.rz }, flip: !!a.flip, made: i });
         break;
       }
       case 'move': for (const k of ['x', 'y', 'z']) if (a[k] !== undefined) it.ex[k] = a[k]; break;
-      case 'rotate': if (a.rz !== undefined) it.ex.rz = a.rz; if (a.flip !== undefined) it.flip = !!a.flip; break;
+      case 'rotate': for (const k of ['rx', 'ry', 'rz']) if (a[k] !== undefined) it.ex[k] = a[k]; if (a.flip !== undefined) it.flip = !!a.flip; break;
+      case 'pose': for (const k of ['x', 'y', 'z', 'rx', 'ry', 'rz']) if (a[k] !== undefined) it.ex[k] = a[k]; break;
       case 'rename': it.name = a.name; break;
       case 'swap': { const nb = lib.boards[a.board]; if (!nb) { (errs[i] ||= []).push('Board "' + a.board + '" is not in the library'); return; } it.board = nb; break; }
       case 'remove': inst.delete(a.uid); for (const [k, r] of rules) if (r.a === a.uid || r.b === a.uid) rules.delete(k); break;
@@ -81,7 +85,7 @@ export function replay(doc, lib) {
   for (const it of inst.values()) {
     const i = it.made;
     it.pos = [val(it.ex.x, i, 'X'), val(it.ex.y, i, 'Y'), val(it.ex.z, i, 'Z')];
-    it.rz = val(it.ex.rz, i, 'Turn');
+    it.rx = val(it.ex.rx, i, 'Tilt X'); it.ry = val(it.ex.ry, i, 'Tilt Y'); it.rz = val(it.ex.rz, i, 'Turn Z');
     it.locked = { x: false, y: false, z: false };
     place(it);
   }
@@ -106,11 +110,21 @@ export function replay(doc, lib) {
   return { inst, rules: rl, errs, enclosure: encl };
 }
 
+// Rotation of a part: turn about Z, then tilt about Y, then about X (Euler Z-Y-X, degrees).
+export const rotM = it => M.chain(M.rotZ(it.rz || 0), M.rotY(it.ry || 0), M.rotX(it.rx || 0));
+// Back from a rotation matrix (column-major, no scale) to Z-Y-X angles in degrees.
+export function eulerZYX(m) {
+  const d = 180 / Math.PI, s = Math.max(-1, Math.min(1, -m[2]));
+  const ry = Math.asin(s) * d;
+  if (Math.abs(s) > 0.99999) return { rx: 0, ry, rz: Math.atan2(-m[4], m[5]) * d };
+  return { rx: Math.atan2(m[6], m[10]) * d, ry, rz: Math.atan2(m[1], m[0]) * d };
+}
+
 // World matrix + world bounding box for a placed board.
 export function place(it) {
   const b = it.board, t = b.pcb.t;
   const F = it.flip ? M.mul(M.trans(0, 0, t), M.rotY(180)) : M.ident();
-  it.M = M.chain(M.trans(...it.pos), M.rotZ(it.rz), F, M.trans(-b.pcb.w / 2, -b.pcb.l / 2, 0));
+  it.M = M.chain(M.trans(...it.pos), rotM(it), F, M.trans(-b.pcb.w / 2, -b.pcb.l / 2, 0));
   it.Minv = M.invert(it.M);
   const lo = b.box.min, hi = b.box.max, min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
   for (let c = 0; c < 8; c++) {
@@ -152,6 +166,19 @@ export class Doc {
     if (prev && prev.type === 'move' && prev.args.uid === uid && !prev.off) {
       this.commit(d => { const a = d.ops[d.cursor - 1].args; a.x = r(pos[0]); a.y = r(pos[1]); a.z = r(pos[2]); });
     } else this.addOp('move', { uid, x: r(pos[0]), y: r(pos[1]), z: r(pos[2]) });
+  }
+  // Place parts exactly (position and rotation). Repeated moves of the same parts merge into the steps just before the marker.
+  pose(list) {
+    const r = v => fmt(v, 2), d0 = this.d, n = list.length;
+    const prev = d0.ops.slice(Math.max(0, d0.cursor - n), d0.cursor);
+    const same = prev.length === n && prev.every(o => o.type === 'pose' && !o.off && list.some(q => q.uid === o.args.uid));
+    this.commit(d => {
+      for (const q of list) {
+        const args = { uid: q.uid, x: r(q.pos[0]), y: r(q.pos[1]), z: r(q.pos[2]), rx: r(q.rot.rx), ry: r(q.rot.ry), rz: r(q.rot.rz) };
+        if (same) Object.assign(d.ops.slice(d.cursor - n, d.cursor).find(o => o.args.uid === q.uid).args, args);
+        else { d.ops.splice(d.cursor, 0, { type: 'pose', args }); d.cursor++; }
+      }
+    });
   }
   setParam(name, patch) { this.commit(d => { d.params[name] = { ...(d.params[name] || { expr: '0', unit: 'mm', note: '' }), ...patch }; }); }
   delParam(name) { this.commit(d => { delete d.params[name]; }); }

@@ -12,11 +12,11 @@ import { wallFrame } from '../tools/features/util.js';
 
 export function createEnclosureUI(api) {
   const { doc, lib, tune, ren, el, field } = api;
-  const E = { tab: 'case', placing: null, openF: null, routes: true, key: null, plan: null, parts: [], ver: 0, timer: 0, building: false, err: null, explode: 0, show: true, lid: true, over: false, overCache: {} };
+  const E = { tab: 'case', placing: null, openF: null, routes: true, key: null, plan: null, parts: [], ver: 0, timer: 0, building: false, err: null, explode: 0, show: true, lid: true, over: false, overCache: {}, hide: new Set() };
 
   function inputsKey() {
     const st = doc.state; if (!st.enclosure) return null;
-    const boards = [...st.inst.values()].map(i => [i.uid, i.board.id, i.pos.map(v => +v.toFixed(3)), +i.rz.toFixed(2), i.flip]);
+    const boards = [...st.inst.values()].map(i => [i.uid, i.board.id, i.pos.map(v => +v.toFixed(3)), +i.rz.toFixed(2), +(i.rx || 0).toFixed(2), +(i.ry || 0).toFixed(2), i.flip]);
     return JSON.stringify([st.enclosure.args, doc.d.params, boards]);
   }
   function update() {
@@ -89,6 +89,7 @@ export function createEnclosureUI(api) {
     const out = [];
     for (const p of E.parts) {
       if (!E.lid && p.key.startsWith('lid')) continue;
+      if (E.hide.has(p.key)) continue;
       const src = E.over ? overMesh(p).mesh : p.mesh;
       const g = ren.upload((E.over ? 'eo:' : 'e:') + E.ver + ':' + p.key, src);
       out.push({ g, M: partM(p), alpha: xray ? 0.22 : 1, tint: dark ? [0.75, 0.78, 0.8] : [0, 0, 0], tintAmt: dark ? 0.12 : 0, edges: true, edgeColor: dark ? [0.1, 0.11, 0.12, 0.7] : [0.1, 0.12, 0.14, 0.55] });
@@ -96,7 +97,7 @@ export function createEnclosureUI(api) {
     return out;
   }
   // measuring can hit the case too
-  function pickables() { return E.show ? E.parts.filter(p => E.lid || !p.key.startsWith('lid')).map(p => ({ mesh: p.mesh, M: partM(p) })) : []; }
+  function pickables() { return E.show ? E.parts.filter(p => (E.lid || !p.key.startsWith('lid')) && !E.hide.has(p.key)).map(p => ({ mesh: p.mesh, M: partM(p) })) : []; }
 
   // -------- panel
   function setArgs(patch) {
@@ -110,7 +111,7 @@ export function createEnclosureUI(api) {
     });
   }
   function panel() {
-    const st = doc.state, wrap = el('div', { class: 'sec' }, el('h2', {}, 'Enclosure'));
+    const st = doc.state, wrap = el('div', { class: 'sec' });
     if (!st.enclosure) {
       wrap.append(el('p', { class: 'note' }, 'Builds a case around every board in the workspace: walls, standoffs, screw holes, port openings and a screen window, with a fit gap so things slide in.'),
         el('button', { class: 'b pri', onclick: () => doc.addOp('enclosure', { ...DEFAULTS }) }, 'Make an enclosure'));
@@ -363,5 +364,7 @@ export function createEnclosureUI(api) {
     E.sending = false; api.refreshPanel();
   }
 
-  return { update, items, boardM, moved, panel, pickables, placeAt, lines, cancelPlacing: () => { const was = !!E.placing; E.placing = null; if (was) api.refreshPanel(); return was; }, get placing() { return E.placing; }, get state() { return E; } };
+  const partList = () => E.parts.map(p => ({ key: p.key, name: p.name, hidden: E.hide.has(p.key) || (!E.lid && p.key.startsWith('lid')) }));
+  const toggleHide = key => { if (!E.lid && key.startsWith('lid')) { E.lid = true; E.hide.delete(key); } else if (E.hide.has(key)) E.hide.delete(key); else E.hide.add(key); api.redraw(); api.refreshPanel(); };
+  return { partList, toggleHide, update, items, boardM, moved, panel, pickables, placeAt, lines, cancelPlacing: () => { const was = !!E.placing; E.placing = null; if (was) api.refreshPanel(); return was; }, get placing() { return E.placing; }, get state() { return E; } };
 }

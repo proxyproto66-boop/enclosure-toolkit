@@ -33,7 +33,25 @@ Boards you add are also saved one file per board in `Documents/Enclosure Toolkit
 plus simple blocks for the boards (in "Boards (reference)") so you can see them in place.
 Round things are true cylinders and fillets. In a parametric design the bodies go into a Base Feature.
 
-### Gemini (free) for adding boards
+### Getting around (same as Fusion)
+
+| Do this | To |
+|---|---|
+| Middle-drag | Pan |
+| Shift + middle-drag | Orbit |
+| Scroll | Zoom |
+| Double-click the middle button, or F6 | Fit |
+| Click the ViewCube | Look from a face, edge or corner (drag it to orbit; the house is Home) |
+| Click / Shift-click | Select / add to the selection |
+| Drag on empty space | Window select: left to right picks parts fully inside, right to left picks anything it touches |
+| Drag the handle's arrows / arcs / squares | Slide along an axis / rotate (tilting is allowed) / move on a plane. Hold Alt to turn snapping off |
+| After a drag | Type an exact distance or angle in the box beside the handle and press Enter |
+| Right-click | Menu: turn, flip, lay flat, duplicate, hide, isolate, look at, delete |
+| V / M / I | Hide or show / Move / Measure |
+
+A board's port only gets a wall opening when it faces that wall square-on; tilted boards get a warning instead, and no standoffs.
+
+## Gemini (free) for adding boards
 
 The first time you look a board up, the window asks for a Gemini API key: get one free at
 [Google AI Studio](https://aistudio.google.com) (**Get API key**). It's stored on your computer in

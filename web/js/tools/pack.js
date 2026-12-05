@@ -11,7 +11,7 @@ export function pack(insts, gap, portLib = {}, portWeight = 3) {
     const base = Math.round(it.rz / 90) * 90;
     const opts = [0, 90, 180, 270].map(add => {
       const rz = ((base + add) % 360 + 360) % 360;
-      const probe = { board: it.board, flip: it.flip, rz, pos: [0, 0, it.pos[2]] }; place(probe);
+      const probe = { board: it.board, flip: it.flip, rz, rx: it.rx, ry: it.ry, pos: [0, 0, it.pos[2]] }; place(probe);
       const bx = probe.box, b = it.board;
       // ports, relative to the board's box corner, with the way they face
       const ports = b.ports.filter(p => DIRS[p.edge] && !portLib[p.type]?.inside).map(p => {
