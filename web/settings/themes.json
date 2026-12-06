@@ -1,48 +1,586 @@
 {
-  "note": "Enclosure themes. A theme is a list of decoration operations (see js/tools/decor.js for what each takes). Copy one, change the numbers, give it a new key, and it shows up in the Style tab. Depths are in mm and get scaled by the intensity slider; everything keeps clear of openings, windows and radar/antenna zones.",
-  "themes": {
-    "scifi": {
-      "label": "Sci-fi", "blurb": "Chamfered hull, panel seams on the lid, a band of trim lines and bolt heads.",
-      "ops": [
-        { "op": "shape", "corner": "chamfer", "radius": 5, "topChamfer": 1.2 },
-        { "op": "panels", "faces": "top", "count": 4, "line": 0.8, "depth": 0.6 },
-        { "op": "grooves", "faces": "walls", "heights": [0.28, 0.72], "w": 0.8, "depth": 0.6 },
-        { "op": "bolts", "faces": "top", "size": 4, "inset": 7, "proud": 0.8 },
-        { "op": "greebles", "faces": "sides", "count": 3, "size": 3, "depth": 0.5, "proud": 0.6 }
-      ]
+ "note": "Themes for enclosures (Style tab) and for any part (Style a part). A theme is a list of decoration operations (see js/tools/decor.js for what each takes). 'ops' is used on enclosures; 'part', if present, is used on other parts instead (otherwise 'ops'). Copy one, change the numbers, give it a new key, and it shows up in both places. Depths are in mm and get scaled by the intensity slider; everything keeps clear of openings, holes and edges.",
+ "themes": {
+  "scifi": {
+   "label": "Sci-fi",
+   "blurb": "Chamfered hull, panel seams on the lid, a band of trim lines and bolt heads.",
+   "ops": [
+    {
+     "op": "shape",
+     "corner": "chamfer",
+     "radius": 5,
+     "topChamfer": 1.2
     },
-    "cyberpunk": {
-      "label": "Cyberpunk", "blurb": "Hard angles, hazard stripes, a split trim line and scattered tech details.",
-      "ops": [
-        { "op": "shape", "corner": "chamfer", "radius": 7, "topChamfer": 2.0 },
-        { "op": "stripes", "faces": "front", "band": 0.45, "length": 0.3, "pitch": 4, "w": 1.6, "depth": 0.6 },
-        { "op": "grooves", "faces": "walls", "heights": [0.5], "w": 1.0, "depth": 0.7 },
-        { "op": "panels", "faces": "top", "count": 3, "line": 1.0, "depth": 0.6 },
-        { "op": "greebles", "faces": "walls", "count": 5, "size": 3, "depth": 0.6, "proud": 0.6 },
-        { "op": "stripes", "faces": "top", "pitch": 3.5, "w": 1.4, "length": 0.25, "depth": 0.5 }
-      ]
+    {
+     "op": "panels",
+     "faces": "top",
+     "count": 4,
+     "line": 0.8,
+     "depth": 0.6
     },
-    "rugged": {
-      "label": "Rugged", "blurb": "Corner bumpers, grip ribs down the sides and chunky exposed bolts.",
-      "ops": [
-        { "op": "shape", "corner": "round", "radius": 5, "topChamfer": 1.0 },
-        { "op": "bumpers", "size": 10, "proud": 1.5 },
-        { "op": "ribs", "faces": "sides", "pitch": 4, "w": 1.6, "depth": 0.8 },
-        { "op": "bolts", "faces": "top", "size": 5, "inset": 8, "proud": 1.0 }
-      ]
+    {
+     "op": "grooves",
+     "faces": "walls",
+     "heights": [
+      0.28,
+      0.72
+     ],
+     "w": 0.8,
+     "depth": 0.6
     },
-    "minimal": {
-      "label": "Minimal", "blurb": "Soft corners, a gently eased top edge and a single shadow line at the joint.",
-      "ops": [
-        { "op": "shape", "corner": "round", "radius": 6, "topChamfer": 0.6 },
-        { "op": "reveal", "w": 0.8, "depth": 0.5 }
-      ]
+    {
+     "op": "bolts",
+     "faces": "top",
+     "size": 4,
+     "inset": 7,
+     "proud": 0.8
+    },
+    {
+     "op": "greebles",
+     "faces": "sides",
+     "count": 3,
+     "size": 3,
+     "depth": 0.5,
+     "proud": 0.6
     }
+   ],
+   "part": [
+    {
+     "op": "panels",
+     "count": 4,
+     "line": 0.8,
+     "depth": 0.6
+    },
+    {
+     "op": "bolts",
+     "size": 3.5,
+     "inset": 5,
+     "proud": 0.7
+    },
+    {
+     "op": "greebles",
+     "count": 3,
+     "size": 3,
+     "depth": 0.5,
+     "proud": 0.6
+    }
+   ]
   },
-  "finishes": {
-    "ribs": { "pitch": 3.5, "w": 1.4, "depth": 0.7 },
-    "knurl": { "size": 2.4, "gap": 0.7, "depth": 0.6 },
-    "hex": { "size": 4, "gap": 1.0, "depth": 0.6 },
-    "voronoi": { "cell": 8, "line": 1.0, "depth": 0.6 }
+  "cyberpunk": {
+   "label": "Cyberpunk",
+   "blurb": "Hard angles, hazard stripes, a split trim line and scattered tech details.",
+   "ops": [
+    {
+     "op": "shape",
+     "corner": "chamfer",
+     "radius": 7,
+     "topChamfer": 2.0
+    },
+    {
+     "op": "stripes",
+     "faces": "front",
+     "band": 0.45,
+     "length": 0.3,
+     "pitch": 4,
+     "w": 1.6,
+     "depth": 0.6
+    },
+    {
+     "op": "grooves",
+     "faces": "walls",
+     "heights": [
+      0.5
+     ],
+     "w": 1.0,
+     "depth": 0.7
+    },
+    {
+     "op": "panels",
+     "faces": "top",
+     "count": 3,
+     "line": 1.0,
+     "depth": 0.6
+    },
+    {
+     "op": "greebles",
+     "faces": "walls",
+     "count": 5,
+     "size": 3,
+     "depth": 0.6,
+     "proud": 0.6
+    },
+    {
+     "op": "stripes",
+     "faces": "top",
+     "pitch": 3.5,
+     "w": 1.4,
+     "length": 0.25,
+     "depth": 0.5
+    }
+   ],
+   "part": [
+    {
+     "op": "stripes",
+     "band": 0.4,
+     "length": 0.35,
+     "pitch": 4,
+     "w": 1.6,
+     "depth": 0.6
+    },
+    {
+     "op": "panels",
+     "count": 3,
+     "line": 1.0,
+     "depth": 0.6
+    },
+    {
+     "op": "greebles",
+     "count": 5,
+     "size": 3,
+     "depth": 0.6,
+     "proud": 0.6
+    },
+    {
+     "op": "chevrons",
+     "at": 0.75,
+     "band": 0.18,
+     "length": 0.3,
+     "pitch": 4,
+     "w": 1.0,
+     "depth": 0.5
+    }
+   ]
+  },
+  "rugged": {
+   "label": "Rugged",
+   "blurb": "Corner bumpers, grip ribs down the sides and chunky exposed bolts.",
+   "ops": [
+    {
+     "op": "shape",
+     "corner": "round",
+     "radius": 5,
+     "topChamfer": 1.0
+    },
+    {
+     "op": "bumpers",
+     "size": 10,
+     "proud": 1.5
+    },
+    {
+     "op": "ribs",
+     "faces": "sides",
+     "pitch": 4,
+     "w": 1.6,
+     "depth": 0.8
+    },
+    {
+     "op": "bolts",
+     "faces": "top",
+     "size": 5,
+     "inset": 8,
+     "proud": 1.0
+    }
+   ],
+   "part": [
+    {
+     "op": "ribs",
+     "pitch": 4,
+     "w": 1.6,
+     "depth": 0.8
+    },
+    {
+     "op": "bolts",
+     "size": 4.5,
+     "inset": 6,
+     "proud": 1.0
+    }
+   ]
+  },
+  "minimal": {
+   "label": "Minimal",
+   "blurb": "Soft corners, a gently eased top edge and a single shadow line at the joint.",
+   "ops": [
+    {
+     "op": "shape",
+     "corner": "round",
+     "radius": 6,
+     "topChamfer": 0.6
+    },
+    {
+     "op": "reveal",
+     "w": 0.8,
+     "depth": 0.5
+    }
+   ],
+   "part": [
+    {
+     "op": "frame",
+     "inset": 2.5,
+     "w": 0.7,
+     "depth": 0.4
+    }
+   ]
+  },
+  "industrial": {
+   "label": "Industrial",
+   "blurb": "Bolted plates, rivet rows, hazard stripes: factory machinery (Satisfactory vibes).",
+   "ops": [
+    {
+     "op": "plates",
+     "faces": "all",
+     "count": 4,
+     "share": 0.7,
+     "gap": 1.4,
+     "proud": 0.8,
+     "chamfer": 1.0
+    },
+    {
+     "op": "rivets",
+     "faces": "all",
+     "size": 1.8,
+     "pitch": 7,
+     "inset": 2.5,
+     "proud": 0.5
+    },
+    {
+     "op": "stripes",
+     "faces": "front",
+     "band": 0.3,
+     "length": 0.3,
+     "pitch": 4,
+     "w": 1.8,
+     "depth": 0.6
+    }
+   ]
+  },
+  "mech": {
+   "label": "Mech armour",
+   "blurb": "Layered armour plates, deep seams, vents and small mechanical details.",
+   "ops": [
+    {
+     "op": "plates",
+     "faces": "all",
+     "count": 6,
+     "share": 0.55,
+     "gap": 1.0,
+     "proud": 1.0,
+     "chamfer": 1.6
+    },
+    {
+     "op": "panels",
+     "faces": "all",
+     "count": 3,
+     "line": 1.0,
+     "depth": 0.8
+    },
+    {
+     "op": "slots",
+     "faces": "sides",
+     "groups": 2,
+     "length": 7,
+     "w": 1.4,
+     "pitch": 3.2,
+     "band": 0.35,
+     "depth": 0.8
+    },
+    {
+     "op": "greebles",
+     "faces": "walls",
+     "count": 4,
+     "size": 2.5,
+     "depth": 0.6,
+     "proud": 0.7
+    }
+   ]
+  },
+  "tactical": {
+   "label": "Tactical",
+   "blurb": "Rail-style ribs, angled vent slots and a grip pattern.",
+   "ops": [
+    {
+     "op": "fins",
+     "faces": "top",
+     "w": 1.6,
+     "pitch": 4,
+     "proud": 1.0,
+     "band": 0.4,
+     "inset": 4
+    },
+    {
+     "op": "slots",
+     "faces": "sides",
+     "groups": 1,
+     "length": 12,
+     "w": 1.6,
+     "pitch": 3.6,
+     "band": 0.4,
+     "slant": 2,
+     "depth": 0.8
+    },
+    {
+     "op": "knurl",
+     "faces": "sides",
+     "size": 2.0,
+     "gap": 0.6,
+     "depth": 0.5,
+     "scale": 1.2
+    }
+   ]
+  },
+  "steampunk": {
+   "label": "Steampunk",
+   "blurb": "Brass-plate rivets, banding and a sunburst of grooves.",
+   "ops": [
+    {
+     "op": "rivets",
+     "faces": "all",
+     "size": 2.2,
+     "pitch": 5,
+     "inset": 2.5,
+     "proud": 0.6
+    },
+    {
+     "op": "grooves",
+     "faces": "walls",
+     "heights": [
+      0.2,
+      0.25,
+      0.75,
+      0.8
+     ],
+     "w": 0.7,
+     "depth": 0.5
+    },
+    {
+     "op": "sunburst",
+     "faces": "top",
+     "count": 11,
+     "spread": 140,
+     "w": 0.9,
+     "at": 0.08,
+     "depth": 0.6
+    }
+   ]
+  },
+  "artdeco": {
+   "label": "Art deco",
+   "blurb": "Nested frames, stepped bands and a fanned sunburst.",
+   "ops": [
+    {
+     "op": "frame",
+     "faces": "all",
+     "count": 2,
+     "inset": 2.5,
+     "step": 2.2,
+     "w": 0.7,
+     "depth": 0.5
+    },
+    {
+     "op": "sunburst",
+     "faces": "all",
+     "count": 9,
+     "spread": 100,
+     "w": 0.8,
+     "at": 0.12,
+     "r0": 8,
+     "depth": 0.5
+    }
+   ]
+  },
+  "aero": {
+   "label": "Aero / racing",
+   "blurb": "Cooling fins, slanted intake slots and speed lines.",
+   "ops": [
+    {
+     "op": "fins",
+     "faces": "walls",
+     "w": 1.0,
+     "pitch": 3,
+     "proud": 0.9,
+     "band": 0.35,
+     "offset": 0.15,
+     "inset": 3
+    },
+    {
+     "op": "slots",
+     "faces": "all",
+     "groups": 2,
+     "length": 9,
+     "w": 1.4,
+     "pitch": 3,
+     "band": 0.3,
+     "slant": 3,
+     "depth": 0.8
+    },
+    {
+     "op": "grooves",
+     "faces": "walls",
+     "heights": [
+      0.18,
+      0.24
+     ],
+     "w": 0.6,
+     "depth": 0.4
+    }
+   ]
+  },
+  "hexarmor": {
+   "label": "Hex armour",
+   "blurb": "Raised hexagon scales all over.",
+   "ops": [
+    {
+     "op": "hex",
+     "faces": "all",
+     "size": 4.5,
+     "gap": 0.9,
+     "raised": true,
+     "proud": 0.6
+    }
+   ]
+  },
+  "honeycomb": {
+   "label": "Honeycomb",
+   "blurb": "Hexagon pockets cut into every face.",
+   "ops": [
+    {
+     "op": "hex",
+     "faces": "all",
+     "size": 4,
+     "gap": 1.0,
+     "depth": 0.6
+    }
+   ]
+  },
+  "organic": {
+   "label": "Voronoi organic",
+   "blurb": "Cell-like Voronoi pockets, like bone or a leaf.",
+   "ops": [
+    {
+     "op": "voronoi",
+     "faces": "all",
+     "cell": 7,
+     "line": 1.1,
+     "depth": 0.6
+    }
+   ]
+  },
+  "circuit": {
+   "label": "Circuit traces",
+   "blurb": "PCB-style tracks at 45\u00b0 and 90\u00b0 ending in pads.",
+   "ops": [
+    {
+     "op": "traces",
+     "faces": "all",
+     "count": 9,
+     "w": 0.8,
+     "pad": 2.2,
+     "step": 5,
+     "depth": 0.5
+    }
+   ]
+  },
+  "topo": {
+   "label": "Topographic",
+   "blurb": "Contour lines of a random landscape.",
+   "ops": [
+    {
+     "op": "contours",
+     "faces": "all",
+     "levels": 7,
+     "w": 0.6,
+     "cell": 2.2,
+     "depth": 0.4
+    }
+   ]
+  },
+  "retro": {
+   "label": "Retro 80s",
+   "blurb": "Bands of parallel grooves and racing chevrons.",
+   "ops": [
+    {
+     "op": "grooves",
+     "faces": "all",
+     "heights": [
+      0.62,
+      0.68,
+      0.74,
+      0.8
+     ],
+     "w": 0.9,
+     "depth": 0.5
+    },
+    {
+     "op": "chevrons",
+     "faces": "all",
+     "at": 0.3,
+     "band": 0.2,
+     "length": 0.4,
+     "pitch": 5,
+     "w": 1.2,
+     "depth": 0.5
+    }
+   ]
+  },
+  "grip": {
+   "label": "Knurled grip",
+   "blurb": "Diamond knurling for things you hold.",
+   "ops": [
+    {
+     "op": "knurl",
+     "faces": "all",
+     "size": 2.2,
+     "gap": 0.6,
+     "depth": 0.6
+    }
+   ]
+  },
+  "carbon": {
+   "label": "Carbon weave",
+   "blurb": "A shallow woven texture like carbon fibre.",
+   "ops": [
+    {
+     "op": "weave",
+     "faces": "all",
+     "size": 3,
+     "gap": 0.5,
+     "depth": 0.3
+    }
+   ]
+  },
+  "perforated": {
+   "label": "Perforated",
+   "blurb": "A field of round dimples.",
+   "ops": [
+    {
+     "op": "dots",
+     "faces": "all",
+     "size": 1.4,
+     "pitch": 3.2,
+     "depth": 0.5
+    }
+   ]
   }
+ },
+ "finishes": {
+  "ribs": {
+   "pitch": 3.5,
+   "w": 1.4,
+   "depth": 0.7
+  },
+  "knurl": {
+   "size": 2.4,
+   "gap": 0.7,
+   "depth": 0.6
+  },
+  "hex": {
+   "size": 4,
+   "gap": 1.0,
+   "depth": 0.6
+  },
+  "voronoi": {
+   "cell": 8,
+   "line": 1.0,
+   "depth": 0.6
+  }
+ }
 }

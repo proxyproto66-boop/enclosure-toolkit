@@ -3,7 +3,7 @@
 Adds a TOOLKIT tab to the Design workspace:
   Enclosure        open the toolkit, add a board, reload (update) the toolkit
   Mechanical       (coming: gears and GT2 pulleys, threads, snap-fits, print-in-place joints, smart fasteners)
-  Shape            (coming: silicone mold generator, lattices)
+  Shape            style a part (themes on any part); coming: silicone mold generator, lattices
   AI               add a board with Gemini; (coming: describe a part)
   Check & Export   fit check, save every visible body as STL
 
@@ -26,7 +26,7 @@ if HERE not in sys.path:
 # drop cached copies so "stop, then run" picks up an updated add-in without restarting Fusion
 for _m in [m for m in sys.modules if m == 'enclosure_toolkit_lib' or m.startswith('enclosure_toolkit_lib.')]:
     del sys.modules[_m]
-from enclosure_toolkit_lib import server, updater   # noqa: E402
+from enclosure_toolkit_lib import server, updater, styler   # noqa: E402
 
 _app = adsk.core.Application.get()
 _ui = _app.userInterface
@@ -72,6 +72,16 @@ def run_on_main(fn, timeout=600):
 
 
 # ---------------------------------------------------------------- palette
+def ensure_palette():
+    """The toolkit page, loaded (hidden if it was not open) so tools like Style a part can use it."""
+    pal = _ui.palettes.itemById(PALETTE_ID)
+    if not pal:
+        server.State.page_ready = False
+        pal = _ui.palettes.add(PALETTE_ID, 'Enclosure Toolkit', server.url(), False, True, True, 1200, 800, True)
+        pal.dockingState = adsk.core.PaletteDockingStates.PaletteDockStateFloating
+    return pal
+
+
 def show_palette(goto=''):
     pal = _ui.palettes.itemById(PALETTE_ID)
     if not pal:
@@ -162,6 +172,7 @@ def _reload():
             def done():
                 pal = _ui.palettes.itemById(PALETTE_ID)
                 if pal:
+                    server.State.page_ready = False
                     pal.htmlFileURL = server.url()
                 _ui.messageBox(msg, 'Enclosure Toolkit')
             run_on_main(done, 60)
@@ -188,7 +199,7 @@ COMMANDS = [
     ('ET_AddBoard', 'ET_Enclosure', 'Add a board', 'Add a board or module to your library. Gemini looks it up and asks you for the rest.', 'add', _add_board, True, True),
     ('ET_Reload', 'ET_Enclosure', 'Reload toolkit', 'Download the latest toolkit and board library from GitHub. Your own boards and layouts are kept.', 'reload', _reload, True, False),
     ('ET_Mech', 'ET_Mechanical', 'Mechanical tools (coming)', 'Coming next: gears and GT2 pulleys, printable threads, snap-fit designer, print-in-place joints, smart fasteners.', 'gear', None, False, True),
-    ('ET_Shape', 'ET_Shape', 'Shape tools (coming)', 'Coming next: silicone mold generator, lattices and lightweighting.', 'shape', None, False, True),
+    ('ET_Style', 'ET_Shape', 'Style a part', 'Put a theme on any part: panel lines, armour plates, rivets, knurling, circuit traces, hex, Voronoi and more. Pick faces or bodies, choose a theme, see it live.', 'shape', 'style', True, True),
     ('ET_AIBoard', 'ET_AI', 'Add a board with AI', 'Gemini searches for the datasheet and fills in the board for you.', 'ai', _add_board, True, True),
     ('ET_AIPart', 'ET_AI', 'Describe a part (coming)', 'Coming next: describe a part in words and get a model.', 'ai', None, False, False),
     ('ET_Fit', 'ET_Check', 'Fit check', 'Open the enclosure panel: it checks no board runs into the case.', 'check', _fit_check, True, True),
@@ -238,7 +249,7 @@ def _build_ui():
             cd.deleteMe()
         res = os.path.join(RES, icon)
         cd = _ui.commandDefinitions.addButtonDefinition(cid, name, tip, res if os.path.isdir(res) else '')
-        h = _Created(action)
+        h = styler.make_handlers(ensure_palette, _handlers) if action == 'style' else _Created(action)
         cd.commandCreated.add(h)
         _handlers.append(h)
         ctrl = panels[pid].controls.itemById(cid) or panels[pid].controls.addCommand(cd)

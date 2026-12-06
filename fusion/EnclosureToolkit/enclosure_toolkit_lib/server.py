@@ -28,6 +28,8 @@ class State:
     run_on_main = None      # set by the add-in: run_on_main(fn, timeout) -> result
     server = None
     window = None           # set by the add-in: window("max"|"restore")
+    styled = {}             # answers from the page for Style a part, by request id
+    page_ready = False      # the page has loaded and can take requests
 
 
 def _json(h, code, obj):
@@ -131,6 +133,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not State.run_on_main:
                     return _json(self, 500, {'error': 'Fusion link not ready'})
                 return _json(self, 200, State.run_on_main(lambda: kernel.build_into_design(body), 900))
+            if route == 'hello' and method == 'POST':
+                State.page_ready = True
+                return _json(self, 200, {'ok': True})
+            if route == 'styled' and method == 'POST':
+                State.styled[str(body.get('id'))] = body.get('result') or {'error': 'empty answer'}
+                return _json(self, 200, {'ok': True})
             if route == 'window' and method == 'POST':
                 if not State.run_on_main or not getattr(State, 'window', None):
                     return _json(self, 500, {'error': 'Fusion link not ready'})

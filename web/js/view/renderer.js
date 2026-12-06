@@ -69,7 +69,7 @@ function meshBox(pos) {
 export class Renderer {
   constructor(canvas) {
     this.cv = canvas;
-    const opt = { antialias: true, preserveDrawingBuffer: true, alpha: true, premultipliedAlpha: false };
+    const opt = { antialias: true, preserveDrawingBuffer: true, alpha: true, premultipliedAlpha: false, stencil: true };
     const gl = this.gl = canvas.getContext('webgl2', opt) || canvas.getContext('webgl', opt);
     if (!gl) throw new Error('WebGL is not available in this browser');
     this.u32 = gl instanceof WebGL2RenderingContext || !!gl.getExtension('OES_element_index_uint');
@@ -123,10 +123,11 @@ export class Renderer {
     const gl = this.gl;
     gl.viewport(0, 0, this.cv.width, this.cv.height);
     gl.clearColor(...(f.bg || [0, 0, 0]), f.bg ? 1 : 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const opaque = f.items.filter(i => (i.alpha ?? 1) >= 1), clear = f.items.filter(i => (i.alpha ?? 1) < 1);
+    const cutters = f.items.filter(i => i.cutter), opaque = f.items.filter(i => !i.cutter && (i.alpha ?? 1) >= 1), clear = f.items.filter(i => !i.cutter && (i.alpha ?? 1) < 1);
     if (f.shadow) this.drawShadows(f);
     gl.disable(gl.BLEND); gl.depthMask(true);
     for (const it of opaque) this.drawSolid(it, f);
+    if (cutters.length) this.drawCutters(cutters, f);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (f.grid) this.drawLines(f.grid.data, f.grid.color, M.ident(), f, 1);
     if (f.grid?.major) this.drawLines(f.grid.major, f.grid.majorColor, M.ident(), f, 1);
@@ -140,6 +141,20 @@ export class Renderer {
     for (const l of f.overlay || []) this.drawLines(l.data, l.color, M.ident(), f, 0);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
   }
+  // Show solids cut away from what is already drawn, without doing the boolean: where a cutter's front is
+  // in front of the surface and its back is behind it, the pocket's inside (the cutter's back faces) shows.
+  drawCutters(cutters, f) {
+    const gl = this.gl;
+    gl.enable(gl.STENCIL_TEST); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.enable(gl.CULL_FACE);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.colorMask(false, false, false, false); gl.depthMask(false); gl.cullFace(gl.BACK); gl.depthFunc(gl.LESS);
+    gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    for (const it of cutters) this.drawSolid(it, f);
+    gl.colorMask(true, true, true, true); gl.depthMask(true); gl.cullFace(gl.FRONT); gl.depthFunc(gl.GREATER);
+    gl.stencilFunc(gl.EQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO);
+    for (const it of cutters) this.drawSolid(it, f);
+    gl.depthFunc(gl.LESS); gl.disable(gl.CULL_FACE); gl.disable(gl.STENCIL_TEST); gl.enable(gl.POLYGON_OFFSET_FILL);
+  }
   drawShadows(f) {
     const gl = this.gl, s = this.shadow, z = f.shadow.z;
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -147,7 +162,7 @@ export class Renderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2);
     for (const it of f.items) {
-      if (it.noShadow || (it.alpha ?? 1) < 0.5 || !it.g.box) continue;
+      if (it.noShadow || it.cutter || (it.alpha ?? 1) < 0.5 || !it.g.box) continue;
       const b = it.g.box, min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
       for (let c = 0; c < 8; c++) { const p = M.xform(it.M, [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]]); for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[k]); max[k] = Math.max(max[k], p[k]); } }
       const lift = Math.max(0, min[2] - z), hgt = max[2] - min[2];

@@ -13,6 +13,7 @@ import { el, field } from './ui/forms.js';
 import { createEnclosureUI } from './ui/enclosureUI.js';
 import { pack } from './tools/pack.js';
 import { createAddBoardUI } from './ui/addBoardUI.js';
+import { createStyleUI, styleForFusion } from './ui/styleUI.js';
 import { prepare } from './core/library.js';
 import { fusion, store, setWindow } from './bridge.js';
 
@@ -29,7 +30,7 @@ const ICONS = {
 };
 const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = `<path d="${ICONS[n] || ''}"/>`; return s; };
 
-let lib, doc, ren, enc, tune, adder, cube, gizmo, cam = new Camera();
+let lib, doc, ren, enc, tune, adder, cube, gizmo, styler, cam = new Camera();
 const ui = { sel: [], hover: null, tool: 'select', xray: false, keep: true, section: { on: false, axis: 'z', off: 0, flip: false },
   encPanel: false, measures: [], mFirst: null, mHover: null, drag: null, guides: [], step: -1, dirty: true,
   hidden: new Set(), display: 'edges', bg: 'fusion', gridOn: true, angleStep: 15, nav: null, gz: { hover: null, drag: null }, fold: new Set(), sceneShut: false, edit: null };
@@ -51,6 +52,7 @@ const ui = { sel: [], hover: null, tool: 'select', xray: false, keep: true, sect
   enc = createEnclosureUI({ doc, lib, tune, ren, el, field, redraw: () => ui.dirty = true, refreshPanel: () => renderProps(), toast, hint });
   doc.on(() => { pruneSel(); refreshAll(); enc.update(); });
   adder = createAddBoardUI({ lib, tune, el, toast, onSaved: boardSaved });
+  styler = createStyleUI({ ren, el, field, tune, toast, fusion, redraw: () => ui.dirty = true, refreshPanel: () => renderProps(), fit: () => setTimeout(fitView, 60) });
   $('bAddBoard').onclick = () => { closePanes(); adder.open(); };
   gizmo = new Gizmo($('gz'));
   cube = new ViewCube($('cube'), cam, { onPick: dir => { const v = cam.lookFrom(dir); cam.animTo(cam.fitGoal(sceneBox(), v.az, v.el)); ui.dirty = true; },
@@ -70,10 +72,20 @@ const ui = { sel: [], hover: null, tool: 'select', xray: false, keep: true, sect
   new MutationObserver(() => ui.dirty = true).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   loop();
   // Fusion's TOOLKIT tab can ask the page to open a panel (palette.sendInfoToHTML), or say so in the address
-  const goto = where => { if (where === 'add') adder.open(); else if (where === 'enclosure' && !ui.encPanel) toggleEnc(); };
+  const goto = where => { if (where === 'add') adder.open(); else if (where === 'enclosure' && !ui.encPanel) toggleEnc(); else if (where === 'style') toggleStyle(true); };
   if (fusion) {
     document.documentElement.classList.add('in-fusion');
-    window.fusionJavaScriptHandler = { handle(action, data) { try { if (action === 'goto') goto(data); } catch (e) { console.error(e); } return 'OK'; } };
+    window.fusionJavaScriptHandler = { handle(action, data) {
+      try {
+        if (action === 'goto') goto(data);
+        if (action === 'style') {   // TOOLKIT → Style a part: work out the decoration and hand it back to the add-in
+          const req = JSON.parse(data); let res;
+          try { res = styleForFusion(req, tune); } catch (e) { res = { error: e.message || String(e) }; }
+          fetch('/api/styled', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ET-Token': new URLSearchParams(location.search).get('t') || '' }, body: JSON.stringify({ id: req.id, result: res }) }).catch(e => console.error(e));
+        }
+      } catch (e) { console.error(e); }
+      return 'OK'; } };
+    fetch('/api/hello', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ET-Token': new URLSearchParams(location.search).get('t') || '' }, body: '{}' }).catch(() => {});
   }
   if (location.hash) goto(location.hash.slice(1));
 })();
@@ -87,6 +99,7 @@ const inst = uid => S().inst.get(uid);
 function pruneSel() { ui.sel = ui.sel.filter(u => inst(u)); if (ui.hover && !inst(ui.hover)) ui.hover = null; }
 function refreshAll() { renderProps(); renderTree(); renderTimeline(); $('bUndo').disabled = !doc.past.length; $('bRedo').disabled = !doc.future.length; ui.dirty = true; }
 function sceneBox() {
+  if (styler?.on) return styler.box();
   let min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9], n = 0;
   for (const it of S().inst.values()) { n++; for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], it.box.min[k]); max[k] = Math.max(max[k], it.box.max[k]); } }
   const E = enc?.state;
@@ -176,6 +189,7 @@ function bindTools() {
   $('bKeep').onclick = () => { ui.keep = !ui.keep; $('bKeep').classList.toggle('on', ui.keep); ui.dirty = true; };
   $('bParams').onclick = openParams;
   $('bEnc').onclick = toggleEnc;
+  $('bStyle').onclick = () => toggleStyle();
   $('bPack').onclick = autoPack;
   $('bHelp').onclick = openHelp;
   $('bHome').onclick = homeView;
@@ -220,7 +234,14 @@ function setTool(t) {
   if (t === 'measure') hint('Click a point, then a second point. Corners snap. Esc to stop.');
   renderProps(); ui.dirty = true;
 }
+function toggleStyle(on = !styler.on) {
+  if (on === styler.on) return;
+  ui.sel = []; endEdit();
+  if (on) { if (ui.encPanel) toggleEnc(); styler.open(); $('props').classList.add('open'); } else styler.close();
+  $('bStyle').classList.toggle('on', styler.on); refreshAll();
+}
 function toggleEnc() {
+  if (styler.on) toggleStyle(false);
   ui.encPanel = !ui.encPanel; $('bEnc').classList.toggle('on', ui.encPanel);
   if (ui.encPanel) { ui.sel = []; $('props').classList.add('open'); $('lib').classList.remove('open'); }
   refreshAll();
@@ -248,8 +269,9 @@ function render() {
   gridData ||= Renderer.gridLines(300, 10, 50);
   const items = [], selSet = new Set(ui.sel);
   const wire = ui.display === 'wire', edges = ui.display !== 'shaded';
+  if (styler.on) items.push(...styler.items().map(c => wire ? { ...c, alpha: 0, edgeColor: [0.85, 0.88, 0.92, 0.8] } : { ...c, edges }));
   for (const it of S().inst.values()) {
-    if (ui.hidden.has(it.uid)) continue;
+    if (styler.on || ui.hidden.has(it.uid)) continue;
     const b = it.board, g = ren.upload('b:' + b.id, boardMesh(b, lib.ports));
     const s = selSet.has(it.uid), hv = ui.hover === it.uid || ui.boxHits?.has(it.uid);
     const BM = enc.boardM(it);
@@ -257,7 +279,7 @@ function render() {
       edgeColor: s ? [0.3, 0.7, 1, 1] : hv ? [0.55, 0.8, 1, 0.9] : wire ? [0.85, 0.88, 0.92, 0.85] : [0.05, 0.06, 0.07, 0.45] });
     if (ui.keep && b.keepouts.length) { const k = keepoutMesh(b); if (k) items.push({ g: ren.upload('k:' + b.id, k), M: BM, alpha: 0.13, noCap: true, noShadow: true, edges: true, edgeColor: [0.91, 0.3, 0.2, 0.45] }); }
   }
-  for (const c of enc.items(dark, ui.xray)) items.push(wire ? { ...c, alpha: 0, edges: true, edgeColor: [0.85, 0.88, 0.92, 0.7] } : { ...c, edges, tintAmt: 0.08 });
+  if (!styler.on) for (const c of enc.items(dark, ui.xray)) items.push(wire ? { ...c, alpha: 0, edges: true, edgeColor: [0.85, 0.88, 0.92, 0.7] } : { ...c, edges, tintAmt: 0.08 });
   const sec = ui.section, k = 'xyz'.indexOf(sec.axis), n = [0, 0, 0];
   n[k] = sec.flip ? -1 : 1;
   const clip = { on: sec.on, plane: [...n, sec.flip ? sec.off : -sec.off] };
@@ -301,7 +323,7 @@ function pick(px, py, withCase = false) {
   const r = cam.ray(px, py);
   let best = null;
   const sec = ui.section, k = 'xyz'.indexOf(sec.axis), moved = enc.moved();
-  const targets = [...S().inst.values()].filter(it => !ui.hidden.has(it.uid)).map(it => {
+  const targets = [...S().inst.values()].filter(it => !ui.hidden.has(it.uid) && !styler.on).map(it => {
     const BM = moved ? enc.boardM(it) : it.M;
     return { it, M: BM, Minv: moved ? M.invert(BM) : it.Minv, box: moved ? null : it.box, mesh: () => ren.upload('b:' + it.board.id, boardMesh(it.board, lib.ports)).mesh };
   });
@@ -453,7 +475,7 @@ function selBox(list) {
   return { min, max };
 }
 function gizmoPivot() {
-  if (ui.tool !== 'select' || enc.moved() || enc.placing) return null;
+  if (ui.tool !== 'select' || enc.moved() || enc.placing || styler?.on) return null;
   const D = ui.gz.drag; if (D) return D.res?.move && D.applied ? M.add(D.c, D.applied) : D.c;
   const list = selParts(); if (!list.length) return null;
   const b = selBox(list); return b.min.map((v, k) => (v + b.max[k]) / 2);
@@ -541,6 +563,7 @@ function drawBox(a, b) {
 function hideBox() { $('boxSel').hidden = true; ui.boxHits = null; }
 // Left-to-right picks parts fully inside the window; right-to-left picks anything it touches.
 function boxHits(a, b) {
+  if (styler.on) return [];
   const cross = b[0] < a[0], x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
   const out = [];
   for (const it of S().inst.values()) {
@@ -852,7 +875,8 @@ function renderProps() {
   const body = [];
   let title = 'WORKSPACE', ic = 'case', close = () => { ui.sceneShut = true; renderProps(); };
   const sel = ui.sel.map(inst).filter(Boolean);
-  if (ui.encPanel) { title = 'ENCLOSURE'; ic = 'case'; close = toggleEnc; body.push(enc.panel()); }
+  if (styler?.on) { title = 'STYLE A PART'; ic = 'grid'; close = () => toggleStyle(false); body.push(styler.panel()); }
+  else if (ui.encPanel) { title = 'ENCLOSURE'; ic = 'case'; close = toggleEnc; body.push(enc.panel()); }
   else if (sel.length === 1) { title = 'PART · ' + sel[0].name.toUpperCase(); ic = 'move'; close = () => { ui.sel = []; endEdit(); refreshAll(); }; body.push(...partPanel(sel[0])); }
   else if (sel.length > 1) { title = sel.length + ' PARTS SELECTED'; ic = 'link'; close = () => { ui.sel = []; endEdit(); refreshAll(); }; body.push(rulesPanel(sel)); }
   else if (!ui.sceneShut) body.push(scenePanel());

@@ -126,7 +126,9 @@
   },
   "screen": {
     "margin": 0.8,
-    "nearTop": 3.0
+    "nearTop": 3.0,
+    "lip": 1.0,
+    "lipNote": "Through-the-board mode: how far the lid overlaps the edge of the screen glass (mm)."
   },
   "split": {
     "overlap": 10,

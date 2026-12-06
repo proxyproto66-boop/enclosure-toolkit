@@ -25,7 +25,7 @@ Boards you add are also saved one file per board in `Documents/Enclosure Toolkit
 |---|---|
 | Enclosure | **Enclosure Toolkit** (the main window), **Add a board**, **Reload toolkit** |
 | Mechanical | coming: gears and GT2 pulleys, printable threads, snap-fit designer, print-in-place joints, smart fasteners |
-| Shape | coming: silicone mold generator, lattices |
+| Shape | **Style a part** (themes on any part); coming: silicone mold generator, lattices |
 | AI | **Add a board with AI** (Gemini with Google Search); coming: describe a part |
 | Check & Export | **Fit check**, **Export bodies as STL** (every visible body, one file each) |
 
@@ -50,6 +50,17 @@ Round things are true cylinders and fillets. In a parametric design the bodies g
 | V / M / I | Hide or show / Move / Measure |
 
 A board's port only gets a wall opening when it faces that wall square-on; tilted boards get a warning instead, and no standoffs.
+
+## Style a part
+
+TOOLKIT → Shape → **Style a part** puts a theme on any part: pick faces, or whole bodies, choose a theme and see it live on the part before clicking Style.
+
+- Works on flat faces and on the outside of round (cylinder) faces; other faces are left alone. With a whole body picked, the bottom face is left plain by default (it's the one you print on).
+- Settings: theme, intensity, detail size, variation (a different random layout), depth, edge margin (how far details stay from edges and holes), and raised + cut / cut only / raised only.
+- The result is a new solid body: original + raised details − cut details. The original is kept, hidden.
+- Themes (19): Sci-fi, Cyberpunk, Rugged, Minimal, Industrial, Mech armour, Tactical, Steampunk, Art deco, Aero / racing, Hex armour, Honeycomb, Voronoi organic, Circuit traces, Topographic, Retro 80s, Knurled grip, Carbon weave, Perforated. They live in `web/settings/themes.json`, so new ones need no code; the same themes work on enclosures (Style tab).
+- In the browser demo, the **Style a part** button tries the themes on sample parts.
+
 
 ## Gemini (free) for adding boards
 

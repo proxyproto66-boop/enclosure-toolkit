@@ -40,7 +40,8 @@ export const FIELDS = [
   { k: 'corner', label: 'Corners', type: 'select', group: 'Shape', options: () => [['auto', 'From the style'], ['round', 'Rounded'], ['chamfer', 'Chamfered']] },
   { k: 'topChamfer', label: 'Top edge bevel', type: 'expr', unit: 'mm', group: 'Shape', note: 'Empty = from the style' },
   { k: 'lidDepth', label: 'Lid depth', type: 'expr', unit: 'mm', group: 'Lid', note: '0 = flat lid. More = the lid is a deeper top half' },
-  { k: 'lidFix', label: 'Lid held by', type: 'select', group: 'Lid', options: () => [['screws', 'Corner screws'], ['snap', 'Snap fit']] },
+  { k: 'lidFix', label: 'Lid held by', type: 'select', group: 'Lid', options: () => [['auto', 'Automatic'], ['board', 'Through the board'], ['screws', 'Corner screws'], ['snap', 'Snap fit']],
+    note: 'Through the board: the board\'s own screws go in from underneath and hold the lid too, so the case hugs the board. Automatic uses it for a single screen with mounting holes.' },
   { k: 'lidScrew', label: 'Lid screws', type: 'select', group: 'Lid', options: t => Object.keys(t.screws).map(k => [k, k]) },
   { k: 'captive', label: 'Captive lid screws', type: 'bool', group: 'Lid', note: 'Screws stay in the lid when it is off' },
   { k: 'boardScrew', label: 'Board screws', type: 'select', group: 'Boards', options: t => [['auto', 'Match the holes']].concat(Object.keys(t.screws).map(k => [k, k])) },
@@ -55,7 +56,7 @@ export const FIELDS = [
   { k: 'stack', label: 'Stackable', type: 'bool', group: 'Build', note: 'Pegs on the lid and sockets underneath, so cases stack and stay put' },
   { k: 'stackHole', label: 'Wire hole through stack', type: 'expr', unit: 'mm', group: 'Build', note: '0 = none. A hole through the middle of the lid and floor for wires between stacked cases' },
 ];
-export const DEFAULTS = { printer: 'p1s', fit: 'clearance', wall: 'wall', floor: '2', lidT: '2', room: '1.5', radius: '3', lidDepth: '0', lidFix: 'screws',
+export const DEFAULTS = { printer: 'p1s', fit: 'clearance', wall: 'wall', floor: '2', lidT: '2', room: '1.5', radius: '3', lidDepth: '0', lidFix: 'auto',
   lidScrew: 'M3', captive: false, boardScrew: 'auto', fix: 'self-tap', plugRoom: true, window: true, bezel: '1', tilt: '0', autoSplit: true,
   corner: 'auto', topChamfer: '', seal: 'none', extraPosts: false, stack: false, stackHole: '0',
   theme: 'none', intensity: 0.5, seed: 1, finish: 'none', finishFaces: 'walls', finishScale: '1' };
@@ -71,9 +72,14 @@ export function plan(insts, args, params, lib, T) {
   // the style (theme or finish) may set the corner shape
   const th = T.themes?.themes?.[A.theme], tShape = A.finish === 'faceted' ? { corner: 'chamfer', radius: 5, topChamfer: 1.6 } : th?.ops?.find(o => o.op === 'shape');
   const corner = A.corner === 'auto' ? (tShape?.corner || 'round') : A.corner;
-  const room = Math.max(0, ev(A.room, 1.5)), radius = Math.max(0, A.corner === 'auto' && tShape?.radius != null && String(A.radius) === DEFAULTS.radius ? tShape.radius : ev(A.radius, 3)), lidDepth = Math.max(0, ev(A.lidDepth, 0)), bezel = Math.max(0, ev(A.bezel, 1));
-  const tilt = Math.max(0, Math.min(60, ev(A.tilt, 0)));
   const list = [...insts];
+  // how the lid is held: "board" = through the board's own holes (the case hugs the board)
+  const flatUp = it => M.xdir(it.M, [0, 0, 1])[2] > 0.99;
+  const holed = list.filter(it => it.board.holes.length >= 2 && flatUp(it));
+  let lidFix = A.lidFix === 'auto' ? (list.length === 1 && list[0].board.kind === 'display' && list[0].board.holes.length >= 4 && flatUp(list[0]) ? 'board' : 'screws') : A.lidFix;
+  if (lidFix === 'board' && !holed.length) { warn.push('"Through the board" needs a board with mounting holes, lying screen-up; using corner screws instead.'); lidFix = 'screws'; }
+  const room = Math.max(0, lidFix === 'board' && String(A.room) === DEFAULTS.room ? 0.5 : ev(A.room, 1.5)), radius = Math.max(0, A.corner === 'auto' && tShape?.radius != null && String(A.radius) === DEFAULTS.radius ? tShape.radius : ev(A.radius, 3)), lidDepth = Math.max(0, ev(A.lidDepth, 0)), bezel = Math.max(0, ev(A.bezel, 1));
+  const tilt = Math.max(0, Math.min(60, ev(A.tilt, 0)));
   if (!list.length) return { empty: true, warn: ['Add a board first.'] };
   const S = T.screws, lidS = S[A.lidScrew] || S.M3, bw = T.boss.wall;
 
@@ -85,7 +91,7 @@ export function plan(insts, args, params, lib, T) {
     if (Math.abs(up[2]) < 0.99) warn.push(`${it.name} is tilted, so it gets no standoffs and the case is sized around its tilted outline. Check that it is held in place.`);
   }
   const postOD = lidS.pilot + 2 * bw;
-  const xPad = A.lidFix === 'screws' ? postOD : 0;
+  const xPad = lidFix === 'screws' ? postOD : 0;
   const inner = { min: [cmin[0] - fit - room - xPad, cmin[1] - fit - room, cmin[2] - fit], max: [cmax[0] + fit + room + xPad, cmax[1] + fit + room, cmax[2] + fit] };
   const floorTop = inner.min[2];
   const outer = { min: [inner.min[0] - wall, inner.min[1] - wall, floorTop - floor], max: [inner.max[0] + wall, inner.max[1] + wall, inner.max[2] + lidT] };
@@ -95,7 +101,7 @@ export function plan(insts, args, params, lib, T) {
   if (flatLid) splitZ = inner.max[2];
 
   // board mounts
-  const mounts = [], cradles = [], bom = {};
+  const mounts = [], cradles = [], lidBosses = [], bom = {};
   const addBom = (k, n = 1) => bom[k] = (bom[k] || 0) + n;
   const stdLen = l => [3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 25, 30].find(s => s >= l - 0.3) || Math.ceil(l);
   for (const it of list) {
@@ -105,6 +111,19 @@ export function plan(insts, args, params, lib, T) {
       for (const hole of b.holes) {
         const size = A.boardScrew !== 'auto' ? A.boardScrew : hole.d >= S.M3.clear - 0.05 ? 'M3' : hole.d >= S['M2.5'].clear - 0.1 ? 'M2.5' : 'M2';
         const s = S[size], p = M.xform(it.M, [hole.x, hole.y, 0]);
+        if (lidFix === 'board' && holed.includes(it)) {
+          // one screw from underneath: through the standoff and the board, into a boss under the lid
+          const top = mz + t, bossH = Math.max(0, inner.max[2] - top - 0.05), ins = A.fix === 'insert' && bossH + lidT >= s.insertLen + 0.8;
+          const lidHole = ins ? s.insert : s.pilot, lidDepth2 = ins ? s.insertLen + 0.5 : Math.min(T.boss.pilotDepth, bossH + lidT - 0.8);
+          const m = { x: p[0], y: p[1], z0: floorTop, z1: mz, od: s.clear + 2 * bw, size, fix: 'through', holeD: s.clear, board: it.name, head: { d: s.head + T.lid.counterbore, h: s.headH } };
+          mounts.push(m);
+          lidBosses.push({ x: p[0], y: p[1], z0: top + 0.05, od: Math.max(lidHole + 2 * bw, s.head * 0.9), hole: lidHole, depth: lidDepth2 });
+          if (A.fix === 'insert' && !ins) info.push(`The bosses under the lid are too short for ${size} inserts, so the screws tap into plastic there.`);
+          if (ins) addBom(`${size} heat-set insert (lid)`);
+          addBom(`${size} × ${stdLen(floor + h + t + Math.min(lidDepth2, 8) - s.headH)} mm screw (from underneath, through the board into the lid)`);
+          if (Math.abs(hole.d - s.clear) > 0.6) info.push(`${it.name}: holes look like Ø${fmt(hole.d, 1)} mm; using ${size}.`);
+          continue;
+        }
         const holeD = A.fix === 'insert' ? s.insert : A.fix === 'self-tap' ? s.pilot : s.clear;
         const od = holeD + 2 * bw;
         const m = { x: p[0], y: p[1], z0: floorTop, z1: mz, od, size, fix: A.fix, holeD, board: it.name };
@@ -137,7 +156,8 @@ export function plan(insts, args, params, lib, T) {
 
   // lid screw posts
   const posts = [];
-  if (A.lidFix === 'screws') {
+  if (lidFix === 'board') info.push(`The lid is held by ${holed.map(it => it.name).join(', ')}'s own screws: put them in from underneath, through the board, into the lid.`);
+  if (lidFix === 'screws') {
     const r = postOD / 2;
     // big rounded or chamfered corners cut into the corner: move the posts in so they stay inside the outside wall
     const c = Ro - wall, keep = 0.8;
@@ -188,6 +208,12 @@ export function plan(insts, args, params, lib, T) {
     if (inner.max[2] - top > T.screen.nearTop) { warn.push(`The screen on ${it.name} is ${fmt(inner.max[2] - top, 1)} mm below the lid; raise it to the top for a window.`); continue; }
     const pts = [[a.x, a.y], [a.x + a.w, a.y], [a.x + a.w, a.y + a.l], [a.x, a.y + a.l]].map(([x, y]) => M.xform(it.M, [x, y, zt]));
     const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), mg = T.screen.margin;
+    if (lidFix === 'board' && holed.includes(it) && sc.outline) {   // open up to the glass, keeping a thin lip over its edge
+      const o = sc.outline, lp = T.screen.lip ?? 1;
+      const G = [[o.x + lp, o.y + lp], [o.x + o.w - lp, o.y + o.l - lp]].map(([x, y]) => M.xform(it.M, [x, y, zt]));
+      windows.push({ x0: Math.min(G[0][0], G[1][0], Math.min(...xs) - mg), y0: Math.min(G[0][1], G[1][1], Math.min(...ys) - mg), x1: Math.max(G[0][0], G[1][0], Math.max(...xs) + mg), y1: Math.max(G[0][1], G[1][1], Math.max(...ys) + mg), bezel: Math.min(bezel, lidT - 0.2), name: it.name });
+      continue;
+    }
     windows.push({ x0: Math.min(...xs) - mg, y0: Math.min(...ys) - mg, x1: Math.max(...xs) + mg, y1: Math.max(...ys) + mg, bezel: Math.min(bezel, lidT - 0.2), name: it.name });
   }
 
@@ -237,7 +263,7 @@ export function plan(insts, args, params, lib, T) {
   // seal, stacking
   const seal = A.seal === 'gasket';
   if (seal && (flatLid ? wall < 2.8 : wall < 3.8)) warn.push(`A gasket needs walls of at least ${flatLid ? 3 : 4} mm (now ${fmt(wall, 1)}). Set Walls to ${flatLid ? 3 : 4}.`);
-  if (seal) { addBom('TPU gasket (printed, in the zip)', 1); if (A.lidFix !== 'screws') warn.push('A gasket needs the lid screwed down to squeeze it; set "Lid held by" to corner screws.'); info.push('Splash-resistant, not waterproof: use cable glands for any cable exits, and keep openings on the underside or covered.'); }
+  if (seal) { addBom('TPU gasket (printed, in the zip)', 1); if (lidFix === 'snap') warn.push('A gasket needs the lid screwed down to squeeze it; set "Lid held by" to screws.'); info.push('Splash-resistant, not waterproof: use cable glands for any cable exits, and keep openings on the underside or covered.'); }
   const topChamfer = Math.max(0, Math.min(lidT - 0.4, A.topChamfer === '' || A.topChamfer == null ? (tShape?.topChamfer || 0) : ev(A.topChamfer, 0)));
   const stack = A.stack ? { h: Math.max(0.8, Math.min(2.4, floor - 0.6)), d: 5, hole: Math.max(0, ev(A.stackHole, 0)) } : null;
   if (stack && floor < 2) warn.push('Stacking sockets need a floor of at least 2 mm.');
@@ -245,7 +271,7 @@ export function plan(insts, args, params, lib, T) {
   // boards that overlap each other
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i].box, b = list[j].box; if ([0, 1, 2].every(k => a.min[k] < b.max[k] - 0.2 && b.min[k] < a.max[k] - 0.2)) warn.push(`${list[i].name} and ${list[j].name} overlap.`); }
 
-  const P = { A, fit, wall, floor, lidT, room, radius: Ro, Ri, corner, topChamfer, seal, stack, insts: list, inner, outer, splitZ, floorTop, flatLid, lidDepth, mounts, cradles, posts, cuts, windows, split, stand, tilt,
+  const P = { A, fit, wall, floor, lidT, room, radius: Ro, Ri, corner, topChamfer, seal, stack, insts: list, inner, outer, splitZ, floorTop, flatLid, lidDepth, lidFix, lidBosses, mounts, cradles, posts, cuts, windows, split, stand, tilt,
     printer, size, tiltedH, fits, bom, warn, info, lip: T.lid.lip, lipWall: T.lid.lipWall };
 
   // add-ons (cable openings, strain reliefs, clips...) and the wiring plan
@@ -287,8 +313,8 @@ export function build(P, T) {
     const ring = rb(I.min[0] - h, I.min[1] - h, sz, I.max[0] + h, I.max[1] + h, sz + lip, Ri + h).subtract(rb(I.min[0], I.min[1], sz - 1, I.max[0], I.max[1], sz + lip + 1, Ri));
     baseAdd.push(ring);
     lidCut.push(rb(I.min[0] - h - fit, I.min[1] - h - fit, sz - 1, I.max[0] + h + fit, I.max[1] + h + fit, sz + lip + fit, Ri + h + fit));
-  } else {
-    // flat lid with a short skirt that drops inside the walls
+  } else if (P.lidFix !== 'board') {
+    // flat lid with a short skirt that drops inside the walls (not needed when the board's screws line the lid up)
     let skirt = rb(I.min[0] + fit, I.min[1] + fit, sz - lip, I.max[0] - fit, I.max[1] - fit, sz + 0.01, Math.max(0.2, Ri - fit))
       .subtract(rb(I.min[0] + fit + lw, I.min[1] + fit + lw, sz - lip - 1, I.max[0] - fit - lw, I.max[1] - fit - lw, sz + 1, Math.max(0.2, Ri - fit - lw)));
     const notches = P.posts.map(p => cyl(p.x, p.y, sz - lip - 1, sz + 1, p.od / 2 + fit, 20));
@@ -296,7 +322,7 @@ export function build(P, T) {
     lidAdd.push(skirt);
   }
   // snap fit: bumps on the skirt / lip, matching dents in the other part
-  if (P.A.lidFix === 'snap') {
+  if (P.lidFix === 'snap') {
     const bh = T.lid.snapBump, bwid = T.lid.snapWidth, zc = P.flatLid ? sz - lip / 2 : sz + lip / 2;
     const cx = (I.min[0] + I.max[0]) / 2, cy = (I.min[1] + I.max[1]) / 2;
     const ox = P.flatLid ? fit + lw : -P.wall / 2, oy = ox;   // face the bump sticks out from
@@ -320,6 +346,11 @@ export function build(P, T) {
     lidCut.push(cyl(p.x, p.y, sz + capt, O.max[2] + 1, p.clear / 2, 16));
     if (capt) lidCut.push(cyl(p.x, p.y, sz - 1, sz + capt, (p.pilot + 0.15) / 2, 16));
     lidCut.push(cyl(p.x, p.y, O.max[2] - p.headH, O.max[2] + 1, p.head / 2, 20));
+  }
+  // bosses under the lid for screws that come up through the board
+  for (const b of P.lidBosses || []) {
+    lidAdd.push(cyl(b.x, b.y, b.z0, I.max[2] + 0.01, b.od / 2, 24));
+    lidCut.push(cyl(b.x, b.y, b.z0 - 1, b.z0 + b.depth, b.hole / 2, 16));
   }
   // board standoffs
   for (const m of P.mounts) {
